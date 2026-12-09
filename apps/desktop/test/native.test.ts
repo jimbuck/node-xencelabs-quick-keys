@@ -1,5 +1,5 @@
 import koffi from 'koffi'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { lookupKey } from '../src/main/engine/keys'
 import { INPUT, KEYBDINPUT, MOUSEINPUT } from '../src/main/platform/win32'
 
@@ -40,9 +40,17 @@ describe.runIf(process.platform === 'win32' && nativeOptIn)('Win32 backends', ()
 })
 
 describe.runIf(process.platform === 'linux' && !!process.env.DISPLAY && nativeOptIn)('X11 backends', () => {
+	// One connection for the whole block: Xvfb resets when its last client disconnects,
+	// and a connection opened during that reset is refused
+	let conn: import('../src/main/platform/x11').X11Connection
+	beforeAll(async () => {
+		const { X11Connection } = await import('../src/main/platform/x11')
+		conn = new X11Connection()
+	})
+	afterAll(() => conn?.close())
+
 	it('presses and releases keys through XTest', async () => {
-		const { X11Connection, X11Input } = await import('../src/main/platform/x11')
-		const conn = new X11Connection()
+		const { X11Input } = await import('../src/main/platform/x11')
 		const input = new X11Input(conn)
 		const x11 = koffi.load('libX11.so.6')
 		const XQueryKeymap = x11.func('int XQueryKeymap(void *dpy, _Out_ uint8_t *keys_return)')
@@ -72,12 +80,10 @@ describe.runIf(process.platform === 'linux' && !!process.env.DISPLAY && nativeOp
 		input.scroll(0, 2)
 		input.scroll(-1, 0)
 		expect(isDown('Shift_L')).toBe(false)
-		conn.close()
 	})
 
 	it('reads the active window, its PID, title and executable', async () => {
-		const { X11Connection, X11WindowWatcher } = await import('../src/main/platform/x11')
-		const conn = new X11Connection()
+		const { X11WindowWatcher } = await import('../src/main/platform/x11')
 		const x11 = koffi.load('libX11.so.6')
 		const XCreateSimpleWindow = x11.func(
 			'unsigned long XCreateSimpleWindow(void *dpy, unsigned long parent, int x, int y, unsigned int w, unsigned int h, unsigned int bw, unsigned long border, unsigned long bg)'
@@ -121,6 +127,5 @@ describe.runIf(process.platform === 'linux' && !!process.env.DISPLAY && nativeOp
 		XDeleteProperty(conn.dpy, conn.root, conn.atom('_NET_ACTIVE_WINDOW'))
 		XSync(conn.dpy, 0)
 		expect(watcher.getActive()).toBeNull()
-		conn.close()
 	})
 })

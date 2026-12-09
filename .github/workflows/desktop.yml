@@ -37,7 +37,7 @@ jobs:
 
       - name: Test (with a virtual X server for the X11 backend)
         if: runner.os == 'Linux'
-        run: xvfb-run -a npm test
+        run: xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' npm test
         env:
           QK_NATIVE_TESTS: '1'
 
