@@ -1,0 +1,172 @@
+# QuickKeys Desktop configuration
+#
+# This file is reloaded automatically when you save it. If it has a mistake, the
+# previous working config stays active and the error shows in the status window.
+#
+# LAYOUT
+#   Top row    (device.globalRow) -> `global.keys`, the same in every app
+#   Bottom row (device.appRow)    -> the matched app's current page
+#   Dial                          -> the matched app's current wheel mode
+#   Dial button / extra button    -> `buttons` (tap = next page, hold = next wheel mode)
+#
+# KEYS
+#   Labels are at most 8 characters (device limit).
+#   A key can be written as a shorthand:
+#     { label: Copy,  keys: Ctrl+C }               # key combo
+#     { label: Save,  keys: [Ctrl+K, Ctrl+S] }     # sequence of combos
+#     { label: Sig,   text: "Thanks!" }            # type text
+#     { label: Docs,  url: https://example.com }   # open a URL
+#     { label: Term,  launch: wt.exe }             # launch a program
+#     { label: Term,  launch: { path: wt.exe, args: [-d, "C:\\src"] } }
+#     { label: Build, shell: "npm run build" }     # run a shell command
+#     { label: Shift, hold: Shift }                # held while the key is held
+#     { label: Up3,   scroll: up, amount: 3 }      # scroll the mouse wheel
+#     { label: Pg2,   page: 2 }                    # jump to a page (also next / prev)
+#     { label: Zoom,  wheelMode: 2 }               # pick a wheel mode (also next / prev)
+#     { label: Pin,   pin: true }                  # lock the current profile
+#     { label: Both,  multi: [Ctrl+A, Ctrl+C], delayMs: 50 }
+#   Or explicitly: { label: Copy, action: { type: keys, combo: Ctrl+C } }
+#   Use `null` for a blank key.
+#
+# KEY NAMES
+#   Ctrl Shift Alt Meta(Win) A-Z 0-9 F1-F24 Enter Escape Tab Space Backspace Delete
+#   Insert Home End PageUp PageDown Up Down Left Right Minus Equal BracketLeft
+#   BracketRight Backslash Semicolon Quote Comma Period Slash Backquote Num0-Num9
+#   NumAdd NumSubtract NumMultiply NumDivide NumDecimal PrintScreen Menu CapsLock
+#   VolumeUp VolumeDown VolumeMute MediaPlayPause MediaNext MediaPrev MediaStop
+#
+# WHEEL MODES
+#   { name: Scroll }                                  # scroll vertically
+#   { name: Pan, horizontal: true, step: 2 }          # scroll sideways, 2 notches per tick
+#   { name: Scrub, left: Left, right: Right, accel: true }  # send keys per tick
+#   Add `invert: true` to flip direction.
+
+device:
+  brightness: full        # off | low | medium | full
+  orientation: 0          # 0 | 90 | 180 | 270
+  wheelSpeed: 3           # 1 (slowest) .. 5 (fastest)
+  sleepMinutes: 30
+  color: "#ffffff"        # wheel ring color when a profile does not set one
+  # Which device key indexes make up each row, left to right. If your rows come
+  # out swapped or reversed, press each key while the status window is open: it
+  # shows the raw index of the last key pressed.
+  globalRow: [0, 1, 2, 3]
+  appRow: [4, 5, 6, 7]
+  longPressMs: 400
+
+# The top row: the same in every app.
+global:
+  keys:
+    - { label: Copy, keys: Ctrl+C }
+    - { label: Paste, keys: Ctrl+V }
+    - { label: Undo, keys: Ctrl+Z }
+    - { label: Snip, keys: Meta+Shift+S }
+
+# The two unlabeled buttons, by device key index. One is the dial's center
+# button; both do the same thing by default so it does not matter which.
+buttons:
+  "8":
+    tap: { page: next }
+    hold: { wheelMode: next }
+  "9":
+    tap: { page: next }
+    hold: { wheelMode: next }
+
+# Wheel modes for any profile that does not define its own.
+wheel:
+  - { name: Scroll }
+  - { name: Volume, left: VolumeDown, right: VolumeUp }
+
+overlay:
+  seconds: 1
+  onProfileChange: false
+  onPageChange: true
+  onWheelModeChange: true
+
+# Focused windows from these processes never switch the profile.
+ignore:
+  process: [SearchHost, StartMenuExperienceHost, ShellExperienceHost]
+
+# App profiles. The first one whose `match` fits the focused window wins.
+#   match.process: executable name(s), ".exe" optional, case-insensitive
+#   match.title:   regex tested against the window title
+#   match.path:    regex tested against the full executable path
+apps:
+  - id: browser
+    name: Browser
+    match: { process: [chrome, msedge, firefox, brave, vivaldi, opera] }
+    color: "#3b82f6"
+    pages:
+      - name: Navigate
+        keys:
+          - { label: Back, keys: Alt+Left }
+          - { label: Forward, keys: Alt+Right }
+          - { label: Reload, keys: F5 }
+          - { label: New Tab, keys: Ctrl+T }
+      - name: Tabs
+        keys:
+          - { label: CloseTab, keys: Ctrl+W }
+          - { label: Reopen, keys: Ctrl+Shift+T }
+          - { label: Find, keys: Ctrl+F }
+          - { label: DevTool, keys: F12 }
+    wheel:
+      - { name: Scroll }
+      - { name: Tabs, left: Ctrl+PageUp, right: Ctrl+PageDown }
+      - { name: Zoom, left: Ctrl+Minus, right: Ctrl+Equal }
+
+  - id: vscode
+    name: VS Code
+    match: { process: [Code, code] }
+    color: "#22c55e"
+    pages:
+      - keys:
+          - { label: Palette, keys: Ctrl+Shift+P }
+          - { label: Files, keys: Ctrl+P }
+          - { label: Terminal, keys: Ctrl+Backquote }
+          - { label: Format, keys: Shift+Alt+F }
+    wheel:
+      - { name: Scroll }
+      - { name: Tabs, left: Ctrl+PageUp, right: Ctrl+PageDown }
+
+  # Video editors: adjust these to your editor's shortcuts.
+  - id: resolve
+    name: Resolve
+    match: { process: [Resolve] }
+    color: "#f97316"
+    pages:
+      - name: Edit
+        keys:
+          - { label: Play, keys: Space }
+          - { label: Mark In, keys: I }
+          - { label: Mark Out, keys: O }
+          - { label: Blade, keys: Ctrl+B }
+    wheel:
+      - { name: Scrub, left: Left, right: Right, accel: true }
+      - { name: Jog 1s, left: Shift+Left, right: Shift+Right }
+      - { name: Zoom, left: Ctrl+Minus, right: Ctrl+Equal }
+
+  - id: premiere
+    name: Premiere
+    match: { process: [Adobe Premiere Pro] }
+    color: "#a855f7"
+    pages:
+      - name: Edit
+        keys:
+          - { label: Play, keys: Space }
+          - { label: Mark In, keys: I }
+          - { label: Mark Out, keys: O }
+          - { label: Add Edit, keys: Ctrl+K }
+    wheel:
+      - { name: Scrub, left: Left, right: Right, accel: true }
+      - { name: Zoom, left: Minus, right: Equal }
+
+# Used when no app profile matches (desktop, unknown apps).
+fallback:
+  name: Default
+  pages:
+    - name: Media
+      keys:
+        - { label: Prev, keys: MediaPrev }
+        - { label: Play, keys: MediaPlayPause }
+        - { label: Next, keys: MediaNext }
+        - { label: Mute, keys: VolumeMute }

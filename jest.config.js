@@ -10,7 +10,7 @@ module.exports = {
 		'^.+\\.(ts|tsx)$': 'ts-jest',
 	},
 	testMatch: ['**/__tests__/**/*.spec.(ts|js)'],
-	testPathIgnorePatterns: ['integrationTests'],
+	testPathIgnorePatterns: ['integrationTests', '/node_modules/', '<rootDir>/apps/'],
 	testEnvironment: 'node',
 	coverageThreshold: {
 		global: {

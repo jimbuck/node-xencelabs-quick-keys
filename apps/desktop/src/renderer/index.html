@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+		/>
+		<title>QuickKeys Desktop</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<header>
+			<h1>QuickKeys Desktop</h1>
+			<div class="pills">
+				<span id="device-pill" class="pill">Looking for Quick Keys…</span>
+				<span id="battery-pill" class="pill" hidden></span>
+			</div>
+		</header>
+
+		<main>
+			<section class="device-panel">
+				<div class="device">
+					<div class="rows">
+						<div class="row-label">Global</div>
+						<div id="row-global" class="row"></div>
+						<div class="row-label">App</div>
+						<div id="row-app" class="row"></div>
+					</div>
+					<div class="dial-wrap">
+						<div id="dial" class="dial">
+							<div id="dial-mode" class="dial-mode"></div>
+							<div class="dial-sub">wheel</div>
+						</div>
+					</div>
+				</div>
+				<div class="profile-line">
+					<span id="profile-swatch" class="swatch"></span>
+					<strong id="profile-name"></strong>
+					<span id="profile-page" class="muted"></span>
+					<button id="pin-btn" type="button"></button>
+				</div>
+				<p class="hint">
+					Press a key on the device and its raw index lights up here. If the rows show up swapped or
+					reversed, fix <code>device.globalRow</code> and <code>device.appRow</code> in the config.
+					<span id="last-key"></span>
+				</p>
+			</section>
+
+			<section class="cards">
+				<article class="card">
+					<h2>Focused window</h2>
+					<dl>
+						<dt>Process</dt>
+						<dd id="ctx-process" class="mono"></dd>
+						<dt>Title</dt>
+						<dd id="ctx-title"></dd>
+						<dt>Path</dt>
+						<dd id="ctx-path" class="mono small"></dd>
+					</dl>
+					<button id="copy-rule" type="button">Copy match rule</button>
+					<span id="copy-done" class="muted" hidden>Copied</span>
+				</article>
+
+				<article class="card">
+					<h2>Config</h2>
+					<p id="config-path" class="mono small"></p>
+					<div id="config-errors" class="errors" hidden></div>
+					<p id="config-ok" class="muted" hidden></p>
+					<div class="buttons">
+						<button id="edit-config" type="button" class="primary">Edit config</button>
+						<button id="open-folder" type="button">Open folder</button>
+						<button id="reload-config" type="button">Reload</button>
+						<button id="reset-config" type="button" class="danger">Reset to default</button>
+					</div>
+				</article>
+
+				<article class="card">
+					<h2>Platform</h2>
+					<dl>
+						<dt>Input</dt>
+						<dd id="platform-input"></dd>
+						<dt>Windows</dt>
+						<dd id="platform-window"></dd>
+					</dl>
+					<ul id="platform-warnings" class="warnings"></ul>
+				</article>
+
+				<article class="card log-card">
+					<h2>Log</h2>
+					<pre id="log"></pre>
+				</article>
+			</section>
+		</main>
+
+		<script type="module" src="app.js"></script>
+	</body>
+</html>

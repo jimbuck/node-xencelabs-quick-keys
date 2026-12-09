@@ -1,0 +1,106 @@
+{
+  "name": "quickkeys-desktop",
+  "productName": "QuickKeys Desktop",
+  "version": "0.1.0",
+  "description": "Per-app profiles for the Xencelabs Quick Keys: a fixed global row, an app-specific row, and an app-aware dial.",
+  "private": true,
+  "license": "MIT",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "build": "npm run build:main && npm run build:renderer && npm run copy:static",
+    "build:main": "tsc -p tsconfig.json",
+    "build:renderer": "tsc -p tsconfig.renderer.json",
+    "copy:static": "node scripts/copy-static.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p test/tsconfig.json",
+    "test": "vitest run",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --publish never",
+    "icons": "node scripts/make-icons.mjs",
+    "dist:win": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build && electron-builder --linux --publish never"
+  },
+  "dependencies": {
+    "@xencelabs-quick-keys/core": "^1.0.0",
+    "@xencelabs-quick-keys/node": "^1.0.0",
+    "koffi": "^2.16.4",
+    "node-hid": "^3.4.0",
+    "yaml": "^2.9.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "~5.6",
+    "vitest": "^5.1.2"
+  },
+  "author": {
+    "name": "QuickKeys Desktop contributors"
+  },
+  "homepage": "https://github.com/jimbuck/node-xencelabs-quick-keys",
+  "build": {
+    "appId": "dev.quickkeys.desktop",
+    "productName": "QuickKeys Desktop",
+    "artifactName": "QuickKeys-Desktop-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "resources/**/*",
+      "package.json",
+      "!node_modules/koffi/{doc,src,vendor}/**"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "resources/icon.png",
+      "files": [
+        "!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,openbsd_*,linux_*,musl_*,win32_ia32,win32_arm64}/**",
+        "!node_modules/node-hid/prebuilds/{HID-darwin-*,HID-linux-*,HID_hidraw-*,HID-win32-ia32,HID-win32-arm64}/**",
+        "!node_modules/usb/prebuilds/{android-*,darwin-*,linux-*,win32-ia32,win32-arm64}/**"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "portable": {
+      "artifactName": "QuickKeys-Desktop-${version}-portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Utility",
+      "icon": "resources/icon.png",
+      "syncDesktopName": true,
+      "files": [
+        "!node_modules/koffi/build/koffi/{darwin_*,freebsd_*,openbsd_*,win32_*,musl_*,linux_arm*,linux_ia32,linux_loong64,linux_riscv64d}/**",
+        "!node_modules/node-hid/prebuilds/{HID-darwin-*,HID-win32-*,HID-linux-arm*,HID_hidraw-linux-arm*,*-musl}/**",
+        "!node_modules/usb/prebuilds/{android-*,darwin-*,win32-*,linux-arm*,linux-ia32}/**"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.utilities"
+    },
+    "publish": null
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jimbuck/node-xencelabs-quick-keys.git",
+    "directory": "apps/desktop"
+  },
+  "desktopName": "quickkeys-desktop.desktop"
+}

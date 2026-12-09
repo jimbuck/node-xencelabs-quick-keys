@@ -1,0 +1,7 @@
+# Lets QuickKeys Desktop talk to the Xencelabs Quick Keys without root.
+# Install: sudo cp 50-xencelabs.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
+# then unplug and replug the device (or the wireless dongle).
+SUBSYSTEM=="usb", ATTRS{idVendor}=="28bd", ATTRS{idProduct}=="5202", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="28bd", ATTRS{idProduct}=="5203", MODE="0666"
+KERNEL=="hidraw*", ATTRS{idVendor}=="28bd", ATTRS{idProduct}=="5202", MODE="0666"
+KERNEL=="hidraw*", ATTRS{idVendor}=="28bd", ATTRS{idProduct}=="5203", MODE="0666"

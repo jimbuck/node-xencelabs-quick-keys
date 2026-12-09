@@ -21,6 +21,10 @@ Check one of the installable packages for installation and usage instructions:
 
 The existing implementations are a light wrapper around the platform agnostic [`@xencelabs-quick-keys/core`](https://npm.im/@xencelabs-quick-keys/core). You can use your own HID implementation and device scanning/opening logic and reuse all the device logic.
 
+## Desktop app
+
+[`apps/desktop`](apps/desktop) is a tray app built on these libraries: per-app key profiles with a fixed global row, an app-specific row with pages, and an app-aware dial. It runs on Windows and Linux.
+
 ## Demo
 
 If you are using a Chromium v89+ based browser, you can try out the [webhid demo](https://julusian.github.io/node-xencelabs-quick-keys/)
