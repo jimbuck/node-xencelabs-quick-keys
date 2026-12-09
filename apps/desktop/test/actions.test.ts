@@ -29,11 +29,13 @@ describe('ActionRunner', () => {
 	it('keeps a shared key down until the last hold releases it', async () => {
 		const input = new FakeInput()
 		const runner = new ActionRunner(input, shell)
-		await runner.press({ type: 'hold', keys: 'Ctrl+Shift' })
-		await runner.press({ type: 'hold', keys: 'Ctrl' })
-		await runner.release({ type: 'hold', keys: 'Ctrl+Shift' })
+		const both = { type: 'hold', keys: 'Ctrl+Shift' } as const
+		const ctrl = { type: 'hold', keys: 'Ctrl' } as const
+		await runner.press(both)
+		await runner.press(ctrl)
+		await runner.release(both)
 		expect(input.calls).toEqual(['down Ctrl', 'down Shift', 'up Shift'])
-		await runner.release({ type: 'hold', keys: 'Ctrl' })
+		await runner.release(ctrl)
 		expect(input.calls).toEqual(['down Ctrl', 'down Shift', 'up Shift', 'up Ctrl'])
 	})
 
@@ -81,5 +83,19 @@ describe('ActionRunner', () => {
 		await runner.press({ type: 'hold', keys: 'Ctrl+Shift' })
 		await runner.releaseAll()
 		expect(input.calls).toEqual(['down Ctrl', 'down Shift', 'up Shift', 'up Ctrl'])
+	})
+
+	it('releasing a failed hold leaves keys another hold owns', async () => {
+		const input = new FakeInput()
+		input.failDown.add('F24')
+		const runner = new ActionRunner(input, shell)
+		const ctrl = { type: 'hold', keys: 'Ctrl' } as const
+		const broken = { type: 'hold', keys: 'Ctrl+F24' } as const
+		await runner.press(ctrl)
+		await expect(runner.press(broken)).rejects.toThrow('cannot press F24')
+		await runner.release(broken) // the engine still sends this on key-up
+		expect(input.calls).toEqual(['down Ctrl'])
+		await runner.release(ctrl)
+		expect(input.calls).toEqual(['down Ctrl', 'up Ctrl'])
 	})
 })

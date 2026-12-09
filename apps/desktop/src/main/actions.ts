@@ -26,6 +26,8 @@ export class ActionRunner implements ActionSink {
 	 */
 	private readonly held = new Map<string, number>()
 	private readonly heldKeys = new Map<string, KeyDef>()
+	/** Successful presses per hold action, so a release only undoes what its press did */
+	private readonly holds = new Map<HoldAction, KeyDef[][]>()
 
 	constructor(private readonly input: InputBackend, private readonly shell: ShellLike) {}
 
@@ -81,6 +83,7 @@ export class ActionRunner implements ActionSink {
 			if (key) keys.push(key)
 			this.held.set(name, 1) // release regardless of how many holds share it
 		}
+		this.holds.clear()
 		await this.releaseKeys(keys)
 	}
 
@@ -99,10 +102,18 @@ export class ActionRunner implements ActionSink {
 			await this.releaseKeys(pressed)
 			throw e
 		}
+		const stack = this.holds.get(action) ?? []
+		stack.push(pressed)
+		this.holds.set(action, stack)
 	}
 
 	async release(action: HoldAction): Promise<void> {
-		await this.releaseKeys(mustParseCombo(action.keys))
+		// Only undo a press that succeeded: a failed press already rolled itself back,
+		// and releasing its keys again would drop keys another hold still owns
+		const stack = this.holds.get(action)
+		const keys = stack?.pop()
+		if (stack && !stack.length) this.holds.delete(action)
+		if (keys) await this.releaseKeys(keys)
 	}
 
 	/** Release keys in reverse order, continuing past failures, then report the first one */
