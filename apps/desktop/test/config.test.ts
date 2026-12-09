@@ -87,6 +87,13 @@ apps:
 		expect(res.ok).toBe(false)
 	})
 
+	it('rejects unlabeled keys in rows', () => {
+		const res = parseConfig('device: { globalRow: [0,1,2,8] }')
+		expect(res.ok).toBe(false)
+		if (res.ok) return
+		expect(res.errors.join('\n')).toMatch(/device\.globalRow\[3\]: Row keys must be 0-7/)
+	})
+
 	it('rejects overlapping rows and buttons on row keys', () => {
 		const res = parseConfig(`
 device: { globalRow: [0,1,2,3], appRow: [3,4,5,6] }

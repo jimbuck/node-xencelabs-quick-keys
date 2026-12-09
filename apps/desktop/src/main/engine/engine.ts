@@ -397,10 +397,10 @@ export class Engine extends EventEmitter {
 		const { globalRow, appRow } = this.config.device
 		const page = this.currentPage()
 		globalRow.forEach((keyIndex, i) => {
-			if (keyIndex < 8) labels[keyIndex] = this.config.global.keys[i]?.label ?? ''
+			labels[keyIndex] = this.config.global.keys[i]?.label ?? ''
 		})
 		appRow.forEach((keyIndex, i) => {
-			if (keyIndex < 8) labels[keyIndex] = page.keys[i]?.label ?? ''
+			labels[keyIndex] = page.keys[i]?.label ?? ''
 		})
 		return {
 			labels,

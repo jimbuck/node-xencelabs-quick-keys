@@ -276,7 +276,12 @@ export const fallbackProfileSchema = z.preprocess(expandPages, z.object(profileB
 
 /* -------------------------------------------------------------------- root */
 
-const keyIndex = z.number().int().min(0).max(9)
+/** Only keys 0..7 have a screen label; 8 and 9 are the unlabeled buttons configured under `buttons` */
+const labeledKeyIndex = z
+	.number()
+	.int()
+	.min(0)
+	.max(7, { message: 'Row keys must be 0-7 (the labeled keys); 8 and 9 are configured under `buttons`' })
 
 const buttonSchema = z
 	.object({
@@ -297,9 +302,9 @@ export const configSchema = z
 				/** Wheel ring color when a profile does not set one */
 				color: colorSchema.default('#ffffff'),
 				/** Device key indexes for the global (fixed) row, left to right */
-				globalRow: z.array(keyIndex).length(4).default([0, 1, 2, 3]),
+				globalRow: z.array(labeledKeyIndex).length(4).default([0, 1, 2, 3]),
 				/** Device key indexes for the app-specific row, left to right */
-				appRow: z.array(keyIndex).length(4).default([4, 5, 6, 7]),
+				appRow: z.array(labeledKeyIndex).length(4).default([4, 5, 6, 7]),
 				/** How long a button must be held to count as a hold */
 				longPressMs: z.number().int().min(150).max(3000).default(400),
 			})
