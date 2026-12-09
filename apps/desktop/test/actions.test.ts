@@ -98,4 +98,28 @@ describe('ActionRunner', () => {
 		await runner.release(ctrl)
 		expect(input.calls).toEqual(['down Ctrl', 'up Ctrl'])
 	})
+
+	it('releaseAll waits for a key-up still in flight', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		const shift = { type: 'hold', keys: 'Shift' } as const
+		await runner.press(shift)
+		let finish!: () => void
+		input.keyUp = (key: KeyDef) =>
+			new Promise<void>((resolve) => {
+				finish = () => {
+					input.calls.push(`up ${key.name}`)
+					resolve()
+				}
+			})
+		const release = runner.release(shift)
+		let done = false
+		const all = runner.releaseAll().then(() => (done = true))
+		await Promise.resolve()
+		await Promise.resolve()
+		expect(done).toBe(false)
+		finish()
+		await Promise.all([release, all])
+		expect(input.calls).toEqual(['down Shift', 'up Shift'])
+	})
 })

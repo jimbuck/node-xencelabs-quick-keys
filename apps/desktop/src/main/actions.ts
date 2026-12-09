@@ -62,11 +62,10 @@ export class ActionRunner implements ActionSink {
 		}
 	}
 
-	/** Holds whose key-downs are still running, so shutdown can wait for them */
+	/** Hold presses and releases still running, so shutdown can wait for them */
 	private readonly inflight = new Set<Promise<void>>()
 
-	async press(action: HoldAction): Promise<void> {
-		const op = this.pressNow(action)
+	private async track(op: Promise<void>): Promise<void> {
 		this.inflight.add(op)
 		try {
 			await op
@@ -75,7 +74,12 @@ export class ActionRunner implements ActionSink {
 		}
 	}
 
+	press(action: HoldAction): Promise<void> {
+		return this.track(this.pressNow(action))
+	}
+
 	async releaseAll(): Promise<void> {
+		// Let in-flight key-downs land (so they can be released) and key-ups finish
 		await Promise.allSettled([...this.inflight])
 		const keys: KeyDef[] = []
 		for (const name of this.held.keys()) {
@@ -107,7 +111,11 @@ export class ActionRunner implements ActionSink {
 		this.holds.set(action, stack)
 	}
 
-	async release(action: HoldAction): Promise<void> {
+	release(action: HoldAction): Promise<void> {
+		return this.track(this.releaseNow(action))
+	}
+
+	private async releaseNow(action: HoldAction): Promise<void> {
 		// Only undo a press that succeeded: a failed press already rolled itself back,
 		// and releasing its keys again would drop keys another hold still owns
 		const stack = this.holds.get(action)
