@@ -55,4 +55,31 @@ describe('ActionRunner', () => {
 		await runner.run({ type: 'keys', combo: 'Ctrl+C' })
 		expect(input.calls.at(-1)).toBe('tap Ctrl+C')
 	})
+
+	it('releaseAll waits for a key-down still in flight', async () => {
+		const input = new FakeInput()
+		let finish!: () => void
+		input.keyDown = (key: KeyDef) =>
+			new Promise<void>((resolve) => {
+				finish = () => {
+					input.calls.push(`down ${key.name}`)
+					resolve()
+				}
+			})
+		const runner = new ActionRunner(input, shell)
+		const press = runner.press({ type: 'hold', keys: 'Shift' })
+		const released = runner.releaseAll()
+		finish()
+		await Promise.all([press, released])
+		expect(input.calls).toEqual(['down Shift', 'up Shift'])
+	})
+
+	it('releaseAll lets go of keys shared by several holds', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		await runner.press({ type: 'hold', keys: 'Ctrl' })
+		await runner.press({ type: 'hold', keys: 'Ctrl+Shift' })
+		await runner.releaseAll()
+		expect(input.calls).toEqual(['down Ctrl', 'down Shift', 'up Shift', 'up Ctrl'])
+	})
 })

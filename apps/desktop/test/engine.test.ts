@@ -4,6 +4,25 @@ import type { Config, ExternalAction } from '../src/main/config/schema'
 import type { DisplayDevice } from '../src/main/engine/display'
 import { ActionSink, Engine, HoldAction } from '../src/main/engine/engine'
 import type { WindowContext } from '../src/shared/types'
+import { ActionRunner } from '../src/main/actions'
+import type { KeyDef } from '../src/main/engine/keys'
+import type { InputBackend } from '../src/main/platform/types'
+
+class RecordingInput implements InputBackend {
+	readonly name = 'recording'
+	calls: string[] = []
+	tap(keys: KeyDef[]) {
+		this.calls.push(`tap ${keys.map((k) => k.name).join('+')}`)
+	}
+	keyDown(key: KeyDef) {
+		this.calls.push(`down ${key.name}`)
+	}
+	keyUp(key: KeyDef) {
+		this.calls.push(`up ${key.name}`)
+	}
+	typeText() {}
+	scroll() {}
+}
 
 function cfg(yaml: string): Config {
 	const res = parseConfig(yaml)
@@ -27,6 +46,9 @@ class FakeSink implements ActionSink {
 	}
 	async scroll(dx: number, dy: number) {
 		this.calls.push(`scroll ${dx},${dy}`)
+	}
+	async releaseAll() {
+		this.calls.push('releaseAll')
 	}
 }
 
@@ -403,7 +425,25 @@ apps:
 		engine.keyUp(0)
 		engine.wheel(1)
 		await settle()
-		expect(sink.calls).toEqual(['press Shift', 'release Shift'])
+		expect(sink.calls).toEqual(['press Shift', 'releaseAll'])
+	})
+
+	it('shutdown releases a hold whose release is queued behind a delayed action', async () => {
+		const input = new RecordingInput()
+		const runner = new ActionRunner(input, { openExternal: async () => undefined, openPath: async () => '' })
+		const e = new Engine(
+			cfg(`global: { keys: [ { label: M, multi: [Ctrl+A, Ctrl+C], delayMs: 5000 }, { label: S, hold: Shift } ] }`),
+			{ sink: runner, ownPid: 999 }
+		)
+		e.keyDown(1) // Shift down
+		await vi.advanceTimersByTimeAsync(0)
+		e.keyDown(0)
+		e.keyUp(0) // multi now waiting 5 s
+		await vi.advanceTimersByTimeAsync(0)
+		e.keyUp(1) // release queued behind the multi
+		await e.shutdown()
+		expect(input.calls).toContain('up Shift')
+		expect(input.calls.indexOf('up Shift')).toBeGreaterThan(input.calls.indexOf('down Shift'))
 	})
 
 	it('logs failed actions instead of throwing', async () => {

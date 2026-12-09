@@ -25,6 +25,7 @@ export class ActionRunner implements ActionSink {
 	 * never press or release a key that a binding is holding.
 	 */
 	private readonly held = new Map<string, number>()
+	private readonly heldKeys = new Map<string, KeyDef>()
 
 	constructor(private readonly input: InputBackend, private readonly shell: ShellLike) {}
 
@@ -59,13 +60,38 @@ export class ActionRunner implements ActionSink {
 		}
 	}
 
+	/** Holds whose key-downs are still running, so shutdown can wait for them */
+	private readonly inflight = new Set<Promise<void>>()
+
 	async press(action: HoldAction): Promise<void> {
+		const op = this.pressNow(action)
+		this.inflight.add(op)
+		try {
+			await op
+		} finally {
+			this.inflight.delete(op)
+		}
+	}
+
+	async releaseAll(): Promise<void> {
+		await Promise.allSettled([...this.inflight])
+		const keys: KeyDef[] = []
+		for (const name of this.held.keys()) {
+			const key = this.heldKeys.get(name)
+			if (key) keys.push(key)
+			this.held.set(name, 1) // release regardless of how many holds share it
+		}
+		await this.releaseKeys(keys)
+	}
+
+	private async pressNow(action: HoldAction): Promise<void> {
 		const pressed: KeyDef[] = []
 		try {
 			for (const key of mustParseCombo(action.keys)) {
 				const count = this.held.get(key.name) ?? 0
 				if (count === 0) await this.input.keyDown(key)
 				this.held.set(key.name, count + 1)
+				this.heldKeys.set(key.name, key)
 				pressed.push(key)
 			}
 		} catch (e) {
@@ -90,6 +116,7 @@ export class ActionRunner implements ActionSink {
 				continue
 			}
 			this.held.delete(key.name)
+			this.heldKeys.delete(key.name)
 			try {
 				await this.input.keyUp(key)
 			} catch (e) {

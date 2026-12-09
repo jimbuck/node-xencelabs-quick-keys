@@ -18,6 +18,8 @@ export interface ActionSink {
 	tapCombo(combo: string, times: number): Promise<void>
 	/** Scroll by notches. +dy = down, +dx = right */
 	scroll(dx: number, dy: number): Promise<void>
+	/** Wait for in-flight presses, then release every key still held (shutdown) */
+	releaseAll(): Promise<void>
 }
 
 export interface EngineOptions {
@@ -309,16 +311,17 @@ export class Engine extends EventEmitter {
 		this.stopping = true
 		if (this.wheelTimer) clearTimeout(this.wheelTimer)
 		if (this.contextTimer) clearTimeout(this.contextTimer)
-		const releases: Promise<void>[] = []
-		for (const [index, record] of this.pressed) {
-			if (record.kind === 'hold') {
-				releases.push(this.sink.release(record.action).catch((e) => this.log(`Release failed: ${errorText(e)}`)))
-			} else if (record.kind === 'button' && record.timer) {
-				clearTimeout(record.timer)
-			}
-			this.pressed.delete(index)
+		for (const record of this.pressed.values()) {
+			if (record.kind === 'button' && record.timer) clearTimeout(record.timer)
 		}
-		await Promise.all(releases)
+		this.pressed.clear()
+		// The sink knows every key that is really down, including holds whose release
+		// is still queued behind a delayed action and presses that are still in flight
+		try {
+			await this.sink.releaseAll()
+		} catch (e) {
+			this.log(`Release failed: ${errorText(e)}`)
+		}
 	}
 
 	/** Resolves when queued actions have run (tests, shutdown) */
