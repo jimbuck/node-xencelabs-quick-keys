@@ -34,7 +34,7 @@ export interface EngineOptions {
 type PressRecord =
 	| { kind: 'hold'; action: HoldAction }
 	| { kind: 'tap' }
-	| { kind: 'button'; tap?: Action; hold?: Action; timer: NodeJS.Timeout | null; fired: boolean }
+	| { kind: 'button'; origin: string; tap?: Action; hold?: Action; timer: NodeJS.Timeout | null; fired: boolean }
 
 const LOG_LIMIT = 200
 
@@ -63,6 +63,7 @@ export class Engine extends EventEmitter {
 	private tickTimes: number[] = []
 
 	private queue: Promise<void> = Promise.resolve()
+	private stopping = false
 	private readonly logLines: string[] = []
 	private platformInfo: EngineState['platform'] = { input: 'none', window: 'none', warnings: [] }
 
@@ -143,6 +144,10 @@ export class Engine extends EventEmitter {
 	/* ----------------------------------------------------------- context */
 
 	setContext(ctx: WindowContext | null): void {
+		// Remember the last real app: no focused window (UAC prompt, lock screen, mid
+		// alt-tab), our own status window and ignored processes never replace it. This
+		// keeps the profile, Reload and "Copy match rule" tied to the app you were using.
+		if (!ctx || this.shouldIgnore(ctx)) return
 		const same =
 			ctx === this.context ||
 			(ctx && this.context && ctx.pid === this.context.pid && ctx.title === this.context.title && ctx.path === this.context.path)
@@ -163,7 +168,6 @@ export class Engine extends EventEmitter {
 	private applyContext(): void {
 		if (this.pinned) return
 		const ctx = this.context
-		// No focused window is usually transient (UAC prompt, lock screen, mid alt-tab): keep the profile
 		if (!ctx || this.shouldIgnore(ctx)) return
 		const next = resolveProfile(this.config, ctx)
 		if (next.id === this.active.id) return
@@ -184,6 +188,7 @@ export class Engine extends EventEmitter {
 	/* ------------------------------------------------------------- input */
 
 	keyDown(index: number): void {
+		if (this.stopping) return
 		this.lastKey = index
 		this.lastEvent = `key ${index} down`
 		const existing = this.pressed.get(index)
@@ -201,7 +206,8 @@ export class Engine extends EventEmitter {
 				this.enqueue(() => this.sink.press(action))
 			} else {
 				this.pressed.set(index, { kind: 'tap' })
-				this.enqueue(() => this.runAction(action))
+				const origin = this.active.id
+				this.enqueue(() => this.runAction(action, origin))
 			}
 			this.emitState()
 			return
@@ -209,19 +215,20 @@ export class Engine extends EventEmitter {
 
 		const button = this.config.buttons[String(index)]
 		if (button && (button.tap || button.hold)) {
-			const record: PressRecord = { kind: 'button', tap: button.tap, hold: button.hold, timer: null, fired: false }
+			const origin = this.active.id
+			const record: PressRecord = { kind: 'button', origin, tap: button.tap, hold: button.hold, timer: null, fired: false }
 			if (button.hold) {
 				record.timer = setTimeout(() => {
 					record.timer = null
 					record.fired = true
 					const hold = button.hold as Action
-					this.enqueue(() => this.runAction(hold))
+					this.enqueue(() => this.runAction(hold, origin))
 				}, this.config.device.longPressMs)
 			} else if (button.tap) {
 				// No hold action: fire immediately for snappier response
 				record.fired = true
 				const tap = this.buttonTap(button.tap)
-				this.enqueue(() => this.runAction(tap))
+				this.enqueue(() => this.runAction(tap, origin))
 			}
 			this.pressed.set(index, record)
 		}
@@ -229,6 +236,7 @@ export class Engine extends EventEmitter {
 	}
 
 	keyUp(index: number): void {
+		if (this.stopping) return
 		this.lastEvent = `key ${index} up`
 		const record = this.pressed.get(index)
 		this.pressed.delete(index)
@@ -239,7 +247,8 @@ export class Engine extends EventEmitter {
 			if (record.timer) clearTimeout(record.timer)
 			if (!record.fired && record.tap) {
 				const tap = this.buttonTap(record.tap)
-				this.enqueue(() => this.runAction(tap))
+				const origin = record.origin
+				this.enqueue(() => this.runAction(tap, origin))
 			}
 		}
 		this.emitState()
@@ -247,6 +256,7 @@ export class Engine extends EventEmitter {
 
 	/** +1 = clockwise ("right"), -1 = counter-clockwise ("left") */
 	wheel(direction: 1 | -1): void {
+		if (this.stopping) return
 		this.lastEvent = `wheel ${direction > 0 ? 'right' : 'left'}`
 		this.wheelPending += direction
 		const now = this.now()
@@ -266,12 +276,13 @@ export class Engine extends EventEmitter {
 		if (net === 0) return
 		const mode = this.currentWheelMode()
 		const mult = mode.accel ? accelMultiplier(this.tickTimes.length) : 1
+		const dir = mode.invert ? -net : net
 		if (mode.left !== undefined && mode.right !== undefined) {
-			const combo = net > 0 ? mode.right : mode.left
-			const times = Math.abs(net) * mult
+			const combo = dir > 0 ? mode.right : mode.left
+			const times = Math.abs(dir) * mult
 			this.enqueue(() => this.sink.tapCombo(combo, times))
 		} else {
-			const amount = net * mode.step * mult * (mode.invert ? -1 : 1)
+			const amount = dir * mode.step * mult
 			this.enqueue(() => (mode.horizontal ? this.sink.scroll(amount, 0) : this.sink.scroll(0, amount)))
 		}
 		this.emitState()
@@ -288,6 +299,26 @@ export class Engine extends EventEmitter {
 			}
 			this.pressed.delete(index)
 		}
+	}
+
+	/**
+	 * Stop for quitting: ignore further input, skip queued actions, and release
+	 * held keys right away instead of behind any queued action (e.g. a `multi` delay).
+	 */
+	async shutdown(): Promise<void> {
+		this.stopping = true
+		if (this.wheelTimer) clearTimeout(this.wheelTimer)
+		if (this.contextTimer) clearTimeout(this.contextTimer)
+		const releases: Promise<void>[] = []
+		for (const [index, record] of this.pressed) {
+			if (record.kind === 'hold') {
+				releases.push(this.sink.release(record.action).catch((e) => this.log(`Release failed: ${errorText(e)}`)))
+			} else if (record.kind === 'button' && record.timer) {
+				clearTimeout(record.timer)
+			}
+			this.pressed.delete(index)
+		}
+		await Promise.all(releases)
 	}
 
 	/** Resolves when queued actions have run (tests, shutdown) */
@@ -310,9 +341,20 @@ export class Engine extends EventEmitter {
 		return undefined
 	}
 
+	private pageIndexOf(p: ResolvedProfile): number {
+		return Math.min(this.pageBy.get(p.id) ?? 0, p.profile.pages.length - 1)
+	}
+
+	private wheelModesOf(p: ResolvedProfile): WheelMode[] {
+		return p.profile.wheel ?? this.config.wheel
+	}
+
+	private wheelIndexOf(p: ResolvedProfile): number {
+		return Math.min(this.wheelBy.get(p.id) ?? 0, this.wheelModesOf(p).length - 1)
+	}
+
 	private currentPageIndex(): number {
-		const count = this.active.profile.pages.length
-		return Math.min(this.pageBy.get(this.active.id) ?? 0, count - 1)
+		return this.pageIndexOf(this.active)
 	}
 
 	private currentPage() {
@@ -320,11 +362,11 @@ export class Engine extends EventEmitter {
 	}
 
 	private wheelModes(): WheelMode[] {
-		return this.active.profile.wheel ?? this.config.wheel
+		return this.wheelModesOf(this.active)
 	}
 
 	private currentWheelIndex(): number {
-		return Math.min(this.wheelBy.get(this.active.id) ?? 0, this.wheelModes().length - 1)
+		return this.wheelIndexOf(this.active)
 	}
 
 	private currentWheelMode(): WheelMode {
@@ -342,33 +384,48 @@ export class Engine extends EventEmitter {
 		return action
 	}
 
-	private setPage(to: 'next' | 'prev' | number): void {
-		const count = this.active.profile.pages.length
-		const next = navigate(this.currentPageIndex(), count, to)
+	/**
+	 * Page and wheel-mode changes apply to the profile whose key started them, even if
+	 * focus moved to another app while the action waited in the queue.
+	 */
+	private originProfile(originId: string): ResolvedProfile | null {
+		return originId === this.active.id ? this.active : findProfileById(this.config, originId)
+	}
+
+	private setPage(to: 'next' | 'prev' | number, originId: string): void {
+		const p = this.originProfile(originId)
+		if (!p) return
+		const count = p.profile.pages.length
+		const next = navigate(this.pageIndexOf(p), count, to)
 		if (next === null) return
-		this.pageBy.set(this.active.id, next)
+		this.pageBy.set(p.id, next)
+		if (p.id !== this.active.id) return
 		if (this.config.overlay.onPageChange && count > 1) {
-			const page = this.active.profile.pages[next]
-			this.overlay(`${this.active.name} ${next + 1}/${count}${page.name ? ` ${page.name}` : ''}`)
+			const page = p.profile.pages[next]
+			this.overlay(`${p.name} ${next + 1}/${count}${page.name ? ` ${page.name}` : ''}`)
 		}
 		this.refresh()
 	}
 
-	private setWheelMode(to: 'next' | 'prev' | number): void {
-		const modes = this.wheelModes()
-		const next = navigate(this.currentWheelIndex(), modes.length, to)
+	private setWheelMode(to: 'next' | 'prev' | number, originId: string): void {
+		const p = this.originProfile(originId)
+		if (!p) return
+		const modes = this.wheelModesOf(p)
+		const next = navigate(this.wheelIndexOf(p), modes.length, to)
 		if (next === null) return
-		this.wheelBy.set(this.active.id, next)
+		this.wheelBy.set(p.id, next)
+		if (p.id !== this.active.id) return
 		if (this.config.overlay.onWheelModeChange && modes.length > 1) this.overlay(`Wheel: ${modes[next].name}`)
 		this.refresh()
 	}
 
-	private async runAction(action: Action): Promise<void> {
+	private async runAction(action: Action, originId: string): Promise<void> {
+		if (this.stopping) return
 		switch (action.type) {
 			case 'page':
-				return this.setPage(action.to)
+				return this.setPage(action.to, originId)
 			case 'wheelMode':
-				return this.setWheelMode(action.to)
+				return this.setWheelMode(action.to, originId)
 			case 'pin':
 				return this.togglePin()
 			case 'none':
@@ -376,7 +433,7 @@ export class Engine extends EventEmitter {
 			case 'multi':
 				for (let i = 0; i < action.actions.length; i++) {
 					if (i > 0 && action.delayMs) await sleep(action.delayMs)
-					await this.runAction(action.actions[i])
+					await this.runAction(action.actions[i], originId)
 				}
 				return
 			default:
@@ -386,7 +443,7 @@ export class Engine extends EventEmitter {
 
 	private enqueue(fn: () => Promise<void> | void): void {
 		this.queue = this.queue
-			.then(fn)
+			.then(() => (this.stopping ? undefined : fn()))
 			.catch((e) => this.log(`Action failed: ${errorText(e)}`))
 	}
 

@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { ActionRunner, ShellLike } from '../src/main/actions'
+import type { KeyDef } from '../src/main/engine/keys'
+import type { InputBackend } from '../src/main/platform/types'
+
+class FakeInput implements InputBackend {
+	readonly name = 'fake'
+	calls: string[] = []
+	failDown = new Set<string>()
+	tap(keys: KeyDef[]) {
+		this.calls.push(`tap ${keys.map((k) => k.name).join('+')}`)
+	}
+	async keyDown(key: KeyDef) {
+		if (this.failDown.has(key.name)) throw new Error(`cannot press ${key.name}`)
+		this.calls.push(`down ${key.name}`)
+	}
+	keyUp(key: KeyDef) {
+		this.calls.push(`up ${key.name}`)
+	}
+	typeText() {}
+	scroll(dx: number, dy: number) {
+		this.calls.push(`scroll ${dx},${dy}`)
+	}
+}
+
+const shell: ShellLike = { openExternal: async () => undefined, openPath: async () => '' }
+
+describe('ActionRunner', () => {
+	it('keeps a shared key down until the last hold releases it', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		await runner.press({ type: 'hold', keys: 'Ctrl+Shift' })
+		await runner.press({ type: 'hold', keys: 'Ctrl' })
+		await runner.release({ type: 'hold', keys: 'Ctrl+Shift' })
+		expect(input.calls).toEqual(['down Ctrl', 'down Shift', 'up Shift'])
+		await runner.release({ type: 'hold', keys: 'Ctrl' })
+		expect(input.calls).toEqual(['down Ctrl', 'down Shift', 'up Shift', 'up Ctrl'])
+	})
+
+	it('taps leave held keys alone', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		await runner.press({ type: 'hold', keys: 'Ctrl' })
+		await runner.run({ type: 'keys', combo: 'Ctrl+C' })
+		expect(input.calls).toEqual(['down Ctrl', 'tap C'])
+	})
+
+	it('rolls back a partly pressed hold', async () => {
+		const input = new FakeInput()
+		input.failDown.add('Shift')
+		const runner = new ActionRunner(input, shell)
+		await expect(runner.press({ type: 'hold', keys: 'Ctrl+Shift' })).rejects.toThrow('cannot press Shift')
+		expect(input.calls).toEqual(['down Ctrl', 'up Ctrl'])
+		// Nothing is left counted as held
+		await runner.run({ type: 'keys', combo: 'Ctrl+C' })
+		expect(input.calls.at(-1)).toBe('tap Ctrl+C')
+	})
+})

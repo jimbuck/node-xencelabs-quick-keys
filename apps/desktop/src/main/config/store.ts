@@ -9,6 +9,8 @@ import { parseConfig, ParseResult } from './load'
 export class ConfigStore {
 	private watcher: FSWatcher | null = null
 	private debounce: NodeJS.Timeout | null = null
+	private retry: NodeJS.Timeout | null = null
+	private closed = false
 	readonly createdFresh: boolean
 
 	constructor(readonly path: string, private readonly defaultPath: string) {
@@ -35,19 +37,48 @@ export class ConfigStore {
 
 	/**
 	 * Watch the folder rather than the file: many editors save by writing a temp
-	 * file and renaming it over the original, which breaks a file watch.
+	 * file and renaming it over the original, which breaks a file watch. If the
+	 * watch fails (e.g. the folder is deleted), report it and keep retrying until
+	 * the folder is back; manual Reload keeps working meanwhile.
 	 */
-	watch(onChange: () => void): void {
+	watch(onChange: () => void, onStatus: (message: string) => void = () => undefined): void {
 		const name = basename(this.path)
-		this.watcher = watch(dirname(this.path), (_event, file) => {
-			if (file && file.toString() !== name) return
-			if (this.debounce) clearTimeout(this.debounce)
-			this.debounce = setTimeout(onChange, 250)
-		})
+		const dir = dirname(this.path)
+		const start = (): boolean => {
+			try {
+				this.watcher = watch(dir, (_event, file) => {
+					if (file && file.toString() !== name) return
+					if (this.debounce) clearTimeout(this.debounce)
+					this.debounce = setTimeout(onChange, 250)
+				})
+			} catch (e) {
+				return fail(e)
+			}
+			this.watcher.on('error', fail)
+			return true
+		}
+		const fail = (e: unknown): false => {
+			this.watcher?.close()
+			this.watcher = null
+			if (!this.retry && !this.closed) {
+				onStatus(`Stopped watching the config folder (${(e as Error).message}); retrying`)
+				this.retry = setInterval(() => {
+					if (this.closed || !existsSync(dir) || !start()) return
+					if (this.retry) clearInterval(this.retry)
+					this.retry = null
+					onStatus('Watching the config folder again')
+					onChange()
+				}, 2000)
+			}
+			return false
+		}
+		start()
 	}
 
 	close(): void {
+		this.closed = true
 		this.watcher?.close()
 		if (this.debounce) clearTimeout(this.debounce)
+		if (this.retry) clearInterval(this.retry)
 	}
 }

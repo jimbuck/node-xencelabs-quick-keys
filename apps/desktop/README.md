@@ -16,10 +16,10 @@ It talks to the device through [`@xencelabs-quick-keys/node`](https://www.npmjs.
 Download a build from the **Desktop app** workflow's artifacts in GitHub Actions, or build it yourself (see [Development](#development)).
 
 - **Windows**: `QuickKeys-Desktop-<version>-win-x64.exe` is the installer, and `...-portable.exe` runs without installing. The builds are not code-signed, so SmartScreen warns on first run: choose **More info**, then **Run anyway**.
-- **Linux**: `QuickKeys-Desktop-<version>-linux-x86_64.AppImage`. Make it executable and run it. You also need the udev rule so a non-root user can open the device:
+- **Linux**: `QuickKeys-Desktop-<version>-linux-x86_64.AppImage`. Make it executable and run it. You also need the udev rule so a non-root user can open the device. `50-xencelabs.rules` is in the Linux build artifact, or in this repo at [`apps/desktop/resources/50-xencelabs.rules`](resources/50-xencelabs.rules). From the folder you saved it to:
 
   ```sh
-  sudo cp resources/50-xencelabs.rules /etc/udev/rules.d/
+  sudo cp 50-xencelabs.rules /etc/udev/rules.d/
   sudo udevadm control --reload-rules
   # then unplug and replug the device or dongle
   ```
@@ -85,7 +85,7 @@ device:
 |---|---|---|
 | Windows | `SendInput` | Foreground window and its executable |
 | Linux X11 | XTest | `_NET_ACTIVE_WINDOW` and `/proc/<pid>/exe` |
-| Linux Wayland | XWayland apps only, or every app through [`ydotool`](https://github.com/ReimuNotMoe/ydotool) (experimental, needs `ydotoold` running) | XWayland apps only; native Wayland apps get the fallback profile |
+| Linux Wayland | XWayland apps only, or every app through [`ydotool`](https://github.com/ReimuNotMoe/ydotool) (experimental, needs `ydotoold` running) | XWayland apps only; focusing a native Wayland app keeps the last detected profile |
 
 - **Windows and administrator apps**: Windows blocks synthesized input into apps running as administrator. To control those, run QuickKeys Desktop as administrator too.
 - **Linux process names**: these are the executable's file name, for example `chrome`, `firefox`, `code` or `resolve`. Use `match.title` or `match.path` (regexes) when the name is generic.

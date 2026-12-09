@@ -57,6 +57,7 @@ interface User32 {
 	GetForegroundWindow: () => unknown
 	GetWindowThreadProcessId: (hwnd: unknown, pid: number[]) => number
 	GetWindowTextW: (hwnd: unknown, buf: Buffer, max: number) => number
+	GetWindowTextLengthW: (hwnd: unknown) => number
 }
 
 interface Kernel32 {
@@ -79,6 +80,7 @@ function loadUser32(): User32 {
 			'uint32_t __stdcall GetWindowThreadProcessId(void *hWnd, _Out_ uint32_t *lpdwProcessId)'
 		),
 		GetWindowTextW: lib.func('int __stdcall GetWindowTextW(void *hWnd, void *lpString, int nMaxCount)'),
+		GetWindowTextLengthW: lib.func('int __stdcall GetWindowTextLengthW(void *hWnd)'),
 	}
 	return user32
 }
@@ -190,7 +192,7 @@ export class Win32WindowWatcher implements WindowWatcher {
 	readonly name = 'Windows foreground window'
 	private readonly u = loadUser32()
 	private readonly k = loadKernel32()
-	private readonly titleBuf = Buffer.alloc(1024)
+	private titleBuf = Buffer.alloc(1024)
 	private readonly pathBuf = Buffer.alloc(2048)
 
 	getActive(): WindowContext | null {
@@ -199,6 +201,9 @@ export class Win32WindowWatcher implements WindowWatcher {
 		const pidOut = [0]
 		this.u.GetWindowThreadProcessId(hwnd, pidOut)
 		const pid = pidOut[0]
+		// Size the buffer to the title so long titles (e.g. browser tabs) are not cut off
+		const wanted = (this.u.GetWindowTextLengthW(hwnd) + 1) * 2
+		if (wanted > this.titleBuf.length) this.titleBuf = Buffer.alloc(wanted)
 		const titleLen = this.u.GetWindowTextW(hwnd, this.titleBuf, this.titleBuf.length / 2)
 		const title = titleLen > 0 ? this.titleBuf.toString('utf16le', 0, titleLen * 2) : ''
 		const path = pid ? this.processPath(pid) : ''

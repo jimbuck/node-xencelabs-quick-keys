@@ -88,14 +88,18 @@ export function createPlatform(): Platform {
 		if (wayland) {
 			if (input instanceof YdotoolInput) {
 				warnings.push('Wayland: sending input through ydotool (experimental). ydotoold must be running.')
+			} else if (input instanceof NullInput) {
+				warnings.push('Wayland: no input backend. Install ydotool (with ydotoold running) so keys do something.')
 			} else {
 				warnings.push(
 					'Wayland: key presses only reach XWayland apps. Install ydotool (with ydotoold running) to reach every app.'
 				)
 			}
-			warnings.push(
-				'Wayland: per-app profiles only follow XWayland windows; native Wayland apps use the fallback profile.'
-			)
+			if (conn) {
+				warnings.push(
+					'Wayland: only XWayland windows are detected. Focusing a native Wayland app keeps the last detected profile.'
+				)
+			}
 		}
 
 		const window: WindowWatcher = conn ? new X11WindowWatcher(conn) : new NullWindowWatcher('none')

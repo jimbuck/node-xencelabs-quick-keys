@@ -38,10 +38,14 @@ jobs:
       - name: Test (with a virtual X server for the X11 backend)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm test
+        env:
+          QK_NATIVE_TESTS: '1'
 
       - name: Test
         if: runner.os != 'Linux'
         run: npm test
+        env:
+          QK_NATIVE_TESTS: '1'
 
       - name: Package
         run: npm run dist
@@ -55,4 +59,5 @@ jobs:
           path: |
             apps/desktop/release/*.exe
             apps/desktop/release/*.AppImage
+            apps/desktop/resources/50-xencelabs.rules
           if-no-files-found: error

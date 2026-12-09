@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { lookupKey } from '../src/main/engine/keys'
 import { INPUT, KEYBDINPUT, MOUSEINPUT } from '../src/main/platform/win32'
 
+/**
+ * These tests send real key presses to whatever display they run on, so they only run
+ * when asked: QK_NATIVE_TESTS=1 (set in CI, where the display is a throwaway Xvfb or runner).
+ */
+const nativeOptIn = process.env.QK_NATIVE_TESTS === '1'
+
 describe('Win32 SendInput layout', () => {
 	it('matches the 64-bit Windows ABI', () => {
 		// sizeof(INPUT) is 40 on 64-bit Windows; SendInput rejects any other cbSize
@@ -15,7 +21,7 @@ describe('Win32 SendInput layout', () => {
 	})
 })
 
-describe.runIf(process.platform === 'win32')('Win32 backends', () => {
+describe.runIf(process.platform === 'win32' && nativeOptIn)('Win32 backends', () => {
 	it('reads the foreground window without throwing', async () => {
 		const { Win32WindowWatcher } = await import('../src/main/platform/win32')
 		const ctx = new Win32WindowWatcher().getActive()
@@ -33,7 +39,7 @@ describe.runIf(process.platform === 'win32')('Win32 backends', () => {
 	})
 })
 
-describe.runIf(process.platform === 'linux' && !!process.env.DISPLAY)('X11 backends', () => {
+describe.runIf(process.platform === 'linux' && !!process.env.DISPLAY && nativeOptIn)('X11 backends', () => {
 	it('presses and releases keys through XTest', async () => {
 		const { X11Connection, X11Input } = await import('../src/main/platform/x11')
 		const conn = new X11Connection()

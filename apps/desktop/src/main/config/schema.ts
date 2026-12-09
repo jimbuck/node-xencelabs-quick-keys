@@ -109,7 +109,7 @@ export const actionSchema: z.ZodType<Action, z.ZodTypeDef, unknown> = z.lazy(() 
 				.object({
 					type: z.literal('scroll'),
 					direction: z.enum(['up', 'down', 'left', 'right']),
-					amount: z.number().positive().default(1),
+					amount: z.number().positive().finite().max(100).default(1),
 				})
 				.strict(),
 			z
@@ -229,6 +229,9 @@ const regexString = z.string().superRefine((val, ctx) => {
 })
 
 const stringOrList = z.union([z.string(), z.array(z.string())]).transform((v) => (Array.isArray(v) ? v : [v]))
+const nonEmptyStringOrList = z
+	.union([z.string().min(1), z.array(z.string().min(1)).min(1)])
+	.transform((v) => (Array.isArray(v) ? v : [v]))
 
 /** Allow `keys: [...]` on a profile as shorthand for a single page */
 function expandPages(input: unknown): unknown {
@@ -253,11 +256,14 @@ export const appProfileSchema = z.preprocess(
 	expandPages,
 	z
 		.object({
-			id: z.string().min(1),
+			id: z
+				.string()
+				.min(1)
+				.refine((id) => id !== '__fallback__', { message: '"__fallback__" is reserved for the fallback profile' }),
 			match: z
 				.object({
 					/** Process / executable name, with or without .exe, case-insensitive */
-					process: stringOrList.optional(),
+					process: nonEmptyStringOrList.optional(),
 					/** Regex tested against the window title */
 					title: regexString.optional(),
 					/** Regex tested against the full executable path */

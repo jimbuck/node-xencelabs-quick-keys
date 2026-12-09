@@ -26,6 +26,7 @@ module.exports = {
 		'!**/node_modules/**',
 		'!**/dist/**',
 		'!packages/webhid-demo/**',
+		'!apps/**',
 	],
 	collectCoverage: true,
 	projects: ['<rootDir>'],

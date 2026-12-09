@@ -131,15 +131,16 @@ function render(s: EngineState): void {
 	}
 }
 
+/** A JSON string is always a valid YAML double-quoted scalar, whatever it holds */
 function yamlString(s: string): string {
-	return /^[\w .-]+$/.test(s) ? s : JSON.stringify(s)
+	return JSON.stringify(s)
 }
 
 function matchRule(s: EngineState): string {
 	const name = s.context?.process ?? ''
 	const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'app'
 	return [
-		`  - id: ${id}`,
+		`  - id: ${yamlString(id)}`,
 		`    name: ${yamlString(name.slice(0, 32))}`,
 		`    match: { process: [${yamlString(name)}] }`,
 		`    keys:`,

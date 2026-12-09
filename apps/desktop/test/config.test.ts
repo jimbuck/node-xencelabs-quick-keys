@@ -104,4 +104,26 @@ buttons: { "0": { tap: { page: next } } }
 		expect(res.errors.join('\n')).toMatch(/must not share keys/)
 		expect(res.errors.join('\n')).toMatch(/Key 0 is already used/)
 	})
+
+	it('bounds scroll amounts', () => {
+		expect(parseConfig(`global: { keys: [ { scroll: down, amount: .inf } ] }`).ok).toBe(false)
+		expect(parseConfig(`global: { keys: [ { scroll: down, amount: 1000 } ] }`).ok).toBe(false)
+		expect(parseConfig(`global: { keys: [ { scroll: down, amount: 3 } ] }`).ok).toBe(true)
+	})
+
+	it('reserves the fallback id and rejects empty process lists', () => {
+		expect(parseConfig(`apps: [ { id: __fallback__, match: { process: x }, keys: [] } ]`).ok).toBe(false)
+		expect(parseConfig(`apps: [ { id: a, match: { process: [] }, keys: [] } ]`).ok).toBe(false)
+	})
+
+	it('treats an empty file as defaults but rejects an explicit null', () => {
+		expect(parseConfig('').ok).toBe(true)
+		expect(parseConfig('# only a comment\n').ok).toBe(true)
+		expect(parseConfig('null').ok).toBe(false)
+	})
+
+	it('rejects recursive aliases without throwing', () => {
+		const res = parseConfig('global: &a { keys: [ *a ] }')
+		expect(res.ok).toBe(false)
+	})
 })

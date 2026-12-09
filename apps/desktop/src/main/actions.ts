@@ -2,7 +2,7 @@ import { spawn } from 'child_process'
 import { isAbsolute } from 'path'
 import type { ExternalAction } from './config/schema'
 import type { ActionSink, HoldAction } from './engine/engine'
-import { mustParseCombo } from './engine/keys'
+import { KeyDef, mustParseCombo } from './engine/keys'
 import type { InputBackend } from './platform/types'
 
 export interface ShellLike {
@@ -19,6 +19,13 @@ function sleep(ms: number): Promise<void> {
 
 /** Turns engine actions into OS input, launched programs and opened URLs */
 export class ActionRunner implements ActionSink {
+	/**
+	 * OS keys currently held by `hold` bindings, with how many bindings hold each.
+	 * A key is only released when the last binding holding it lets go, and taps
+	 * never press or release a key that a binding is holding.
+	 */
+	private readonly held = new Map<string, number>()
+
 	constructor(private readonly input: InputBackend, private readonly shell: ShellLike) {}
 
 	async run(action: ExternalAction): Promise<void> {
@@ -27,28 +34,24 @@ export class ActionRunner implements ActionSink {
 				const combos = Array.isArray(action.combo) ? action.combo : [action.combo]
 				for (let i = 0; i < combos.length; i++) {
 					if (i > 0) await sleep(SEQUENCE_GAP_MS)
-					this.input.tap(mustParseCombo(combos[i]))
+					await this.tap(mustParseCombo(combos[i]))
 				}
 				return
 			}
 			case 'hold':
 				// A hold action run as a one-shot (e.g. inside `multi`) is just a tap
-				this.input.tap(mustParseCombo(action.keys))
-				return
+				return this.tap(mustParseCombo(action.keys))
 			case 'text':
-				this.input.typeText(action.text)
-				return
+				return this.input.typeText(action.text)
 			case 'scroll': {
 				const { direction, amount } = action
-				if (direction === 'up') this.input.scroll(0, -amount)
-				else if (direction === 'down') this.input.scroll(0, amount)
-				else if (direction === 'left') this.input.scroll(-amount, 0)
-				else this.input.scroll(amount, 0)
-				return
+				if (direction === 'up') return this.input.scroll(0, -amount)
+				if (direction === 'down') return this.input.scroll(0, amount)
+				if (direction === 'left') return this.input.scroll(-amount, 0)
+				return this.input.scroll(amount, 0)
 			}
 			case 'url':
-				await this.shell.openExternal(action.url)
-				return
+				return this.shell.openExternal(action.url)
 			case 'launch':
 				return this.launch(action.path, action.args)
 			case 'shell':
@@ -57,20 +60,58 @@ export class ActionRunner implements ActionSink {
 	}
 
 	async press(action: HoldAction): Promise<void> {
-		for (const key of mustParseCombo(action.keys)) this.input.keyDown(key)
+		const pressed: KeyDef[] = []
+		try {
+			for (const key of mustParseCombo(action.keys)) {
+				const count = this.held.get(key.name) ?? 0
+				if (count === 0) await this.input.keyDown(key)
+				this.held.set(key.name, count + 1)
+				pressed.push(key)
+			}
+		} catch (e) {
+			// Undo the part that did go down, so nothing is left stuck
+			await this.releaseKeys(pressed)
+			throw e
+		}
 	}
 
 	async release(action: HoldAction): Promise<void> {
-		for (const key of [...mustParseCombo(action.keys)].reverse()) this.input.keyUp(key)
+		await this.releaseKeys(mustParseCombo(action.keys))
+	}
+
+	/** Release keys in reverse order, continuing past failures, then report the first one */
+	private async releaseKeys(keys: KeyDef[]): Promise<void> {
+		let firstError: unknown = null
+		for (const key of [...keys].reverse()) {
+			const count = this.held.get(key.name) ?? 0
+			if (count <= 0) continue
+			if (count > 1) {
+				this.held.set(key.name, count - 1)
+				continue
+			}
+			this.held.delete(key.name)
+			try {
+				await this.input.keyUp(key)
+			} catch (e) {
+				firstError ??= e
+			}
+		}
+		if (firstError) throw firstError
 	}
 
 	async tapCombo(combo: string, times: number): Promise<void> {
 		const keys = mustParseCombo(combo)
-		for (let i = 0; i < times; i++) this.input.tap(keys)
+		for (let i = 0; i < times; i++) await this.tap(keys)
 	}
 
 	async scroll(dx: number, dy: number): Promise<void> {
-		this.input.scroll(dx, dy)
+		await this.input.scroll(dx, dy)
+	}
+
+	/** Tap a combo, leaving out keys a hold binding already has down (they stay down) */
+	private async tap(keys: KeyDef[]): Promise<void> {
+		const toTap = keys.filter((k) => !this.held.has(k.name))
+		if (toTap.length) await this.input.tap(toTap)
 	}
 
 	private async launch(path: string, args: string[]): Promise<void> {

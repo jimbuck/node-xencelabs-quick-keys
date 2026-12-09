@@ -332,6 +332,80 @@ describe('Engine', () => {
 		expect(sink.calls).toEqual(['keys Ctrl+A', 'keys Ctrl+C'])
 	})
 
+	it('skips processes listed under ignore.process', async () => {
+		engine.setConfig(cfg(YAML + `ignore: { process: [explorer] }\n`))
+		await focus(ctx('chrome'))
+		await focus(ctx('explorer'))
+		expect(engine.activeProfileId).toBe('browser')
+	})
+
+	it('waits delayMs between multi steps', async () => {
+		engine.setConfig(cfg(`global: { keys: [ { label: M, multi: [Ctrl+A, Ctrl+C], delayMs: 100 } ] }`))
+		engine.keyDown(0)
+		engine.keyUp(0)
+		await vi.advanceTimersByTimeAsync(50)
+		expect(sink.calls).toEqual(['keys Ctrl+A'])
+		await vi.advanceTimersByTimeAsync(60)
+		expect(sink.calls).toEqual(['keys Ctrl+A', 'keys Ctrl+C'])
+	})
+
+	it('inverts the wheel direction in key and scroll modes', async () => {
+		engine.setConfig(
+			cfg(`
+buttons: { "8": { hold: { wheelMode: next } } }
+wheel: [ { name: K, left: Left, right: Right, invert: true }, { name: S, invert: true } ]
+`)
+		)
+		engine.wheel(1)
+		await settle()
+		engine.keyDown(8)
+		await vi.advanceTimersByTimeAsync(450)
+		engine.keyUp(8)
+		await settle()
+		engine.wheel(1)
+		await settle()
+		expect(sink.calls).toEqual(['tap Left x1', 'scroll 0,-1'])
+	})
+
+	it('applies a delayed page action to the profile it came from', async () => {
+		engine.setConfig(
+			cfg(`
+apps:
+  - id: a
+    match: { process: chrome }
+    pages:
+      - { keys: [ { label: Go, multi: [Ctrl+A, { page: next }], delayMs: 1000 } ] }
+      - { keys: [ { label: A2, keys: X } ] }
+  - id: b
+    match: { process: resolve }
+    pages:
+      - { keys: [ { label: B1, keys: Y } ] }
+      - { keys: [ { label: B2, keys: Z } ] }
+`)
+		)
+		await focus(ctx('chrome'))
+		engine.keyDown(4)
+		engine.keyUp(4)
+		await focus(ctx('resolve'))
+		await vi.advanceTimersByTimeAsync(1000)
+		await settle()
+		expect(engine.activeProfileId).toBe('b')
+		expect(dev.labels[4]).toBe('B1')
+		await focus(ctx('chrome'))
+		expect(dev.labels[4]).toBe('A2')
+	})
+
+	it('shutdown releases held keys and then ignores input', async () => {
+		engine.keyDown(1)
+		await settle()
+		await engine.shutdown()
+		engine.keyDown(0)
+		engine.keyUp(0)
+		engine.wheel(1)
+		await settle()
+		expect(sink.calls).toEqual(['press Shift', 'release Shift'])
+	})
+
 	it('logs failed actions instead of throwing', async () => {
 		sink.run = async () => {
 			throw new Error('boom')

@@ -50,7 +50,7 @@ function main(): void {
 	else engine.setConfigErrors(initial.errors, store.path)
 	engine.setPlatformInfo({ input: platform.input.name, window: platform.window.name, warnings: platform.warnings })
 
-	store.watch(reloadConfig)
+	store.watch(reloadConfig, (msg) => engine.log(msg))
 
 	// Follow the focused window
 	let windowError = ''
@@ -79,11 +79,14 @@ function main(): void {
 		quitting = true
 		e.preventDefault()
 		store.close()
-		platform.input.close?.()
+		// Release held keys through the input backend before closing it
 		devices
 			.stop()
 			.catch(() => undefined)
-			.finally(() => app.exit(0))
+			.finally(() => {
+				platform.input.close?.()
+				app.exit(0)
+			})
 	})
 }
 
@@ -144,8 +147,12 @@ function setupIpc(): void {
 		try {
 			renameSync(store.path, backup)
 			engine.log(`Old config saved as ${backup}`)
-		} catch {
-			// no existing file
+		} catch (e) {
+			// Only a missing file is fine; otherwise never overwrite the config without its backup
+			if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
+				engine.log(`Reset cancelled: could not back up the current config (${errorText(e)})`)
+				return
+			}
 		}
 		store.reset()
 		reloadConfig()

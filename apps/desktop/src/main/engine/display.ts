@@ -72,11 +72,9 @@ export class DisplaySync {
 
 	apply(model: DisplayModel): Promise<void> {
 		this.pending = model
-		if (!this.running) {
-			this.running = this.drain().finally(() => {
-				this.running = null
-			})
-		}
+		// drain() clears `running` itself, in the same step as its final `pending` check,
+		// so an apply() can never land in a gap where it is queued but nothing drains it
+		if (!this.running) this.running = this.drain()
 		return this.running
 	}
 
@@ -94,16 +92,20 @@ export class DisplaySync {
 	}
 
 	private async drain(): Promise<void> {
-		while (this.pending) {
-			const model = this.pending
-			this.pending = null
-			try {
-				await this.write(model)
-			} catch (e) {
-				// Something failed mid-write: resend everything next time
-				this.invalidate()
-				this.onError(e)
+		try {
+			while (this.pending) {
+				const model = this.pending
+				this.pending = null
+				try {
+					await this.write(model)
+				} catch (e) {
+					// Something failed mid-write: resend everything next time
+					this.invalidate()
+					this.onError(e)
+				}
 			}
+		} finally {
+			this.running = null
 		}
 	}
 

@@ -192,6 +192,8 @@ export class X11Input implements InputBackend {
 
 	typeText(text: string): void {
 		const shift = this.keycode({ name: 'Shift', win: 0, x11: 'Shift_L', evdev: 42 })
+		const level3 = this.conn.x.XStringToKeysym('ISO_Level3_Shift')
+		const altGr = level3 ? this.conn.x.XKeysymToKeycode(this.conn.dpy, level3) : 0
 		const skipped = new Set<string>()
 		for (const ch of text.replace(/\r\n/g, '\n')) {
 			const cp = ch.codePointAt(0) as number
@@ -204,13 +206,20 @@ export class X11Input implements InputBackend {
 				skipped.add(ch)
 				continue
 			}
-			const needsShift =
-				this.conn.x.XkbKeycodeToKeysym(this.conn.dpy, kc, 0, 0) !== sym &&
-				this.conn.x.XkbKeycodeToKeysym(this.conn.dpy, kc, 0, 1) === sym
-			if (needsShift) this.fake(shift, true)
+			// Levels: 0 plain, 1 Shift, 2 AltGr, 3 AltGr+Shift
+			let level = -1
+			for (let l = 0; l < 4 && level < 0; l++) {
+				if (this.conn.x.XkbKeycodeToKeysym(this.conn.dpy, kc, 0, l) === sym) level = l
+			}
+			if (level < 0 || (level >= 2 && !altGr)) {
+				skipped.add(ch)
+				continue
+			}
+			const mods = [...(level & 1 ? [shift] : []), ...(level & 2 ? [altGr] : [])]
+			for (const m of mods) this.fake(m, true)
 			this.fake(kc, true)
 			this.fake(kc, false)
-			if (needsShift) this.fake(shift, false)
+			for (const m of [...mods].reverse()) this.fake(m, false)
 		}
 		this.conn.x.XFlush(this.conn.dpy)
 		if (skipped.size) throw new Error(`Could not type characters not on the keyboard layout: ${[...skipped].join(' ')}`)

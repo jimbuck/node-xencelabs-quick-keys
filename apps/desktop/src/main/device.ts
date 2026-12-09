@@ -9,24 +9,44 @@ const SCAN_INTERVAL_MS = 2000
  * to the engine and hands it to the engine for display updates.
  *
  * The upstream manager handles the dongle: it emits `connect` each time the
- * remote wakes or pairs, and `disconnect` when it sleeps or is unplugged. Each
- * `connect` makes the engine rewrite every label, since the remote forgets them.
+ * remote wakes or pairs, and `disconnect` when it sleeps or is unplugged. The same
+ * device object can come back after a wake, so every session pairs startData()
+ * with stopData() to avoid stacking duplicate data listeners. Each `connect` makes
+ * the engine rewrite every label, since the remote forgets them.
+ *
+ * Only one device drives the engine at a time. Others that connect wait as
+ * standbys and take over if the active one goes away.
  */
 export class DeviceService {
 	private readonly manager = new XencelabsQuickKeysManager()
 	private current: XencelabsQuickKeys | null = null
+	private readonly standby: XencelabsQuickKeys[] = []
 	private timer: NodeJS.Timeout | null = null
 	private scanning = false
+	private stopped = false
 
 	constructor(private readonly engine: Engine) {
 		this.manager.on('connect', (device) => {
-			this.onConnect(device).catch((e) => this.engine.log(`Device setup failed: ${errorText(e)}`))
+			if (this.stopped) return
+			if (this.current) {
+				if (this.current !== device && !this.standby.includes(device)) {
+					this.standby.push(device)
+					this.engine.log('Another Quick Keys connected; it will be used if the current one disconnects')
+				}
+				return
+			}
+			this.activate(device).catch((e) => this.engine.log(`Device setup failed: ${errorText(e)}`))
 		})
 		this.manager.on('disconnect', (device) => {
+			const waiting = this.standby.indexOf(device)
+			if (waiting >= 0) this.standby.splice(waiting, 1)
 			if (device !== this.current) return
-			this.current.removeAllListeners()
-			this.current = null
+			this.deactivate(device)
 			this.engine.detachDevice()
+			const next = this.standby.shift()
+			if (next && !this.stopped) {
+				this.activate(next).catch((e) => this.engine.log(`Device setup failed: ${errorText(e)}`))
+			}
 		})
 		this.manager.on('error', (e) => this.engine.log(`Device error: ${errorText(e)}`))
 	}
@@ -36,10 +56,13 @@ export class DeviceService {
 		this.timer = setInterval(() => void this.scan(), SCAN_INTERVAL_MS)
 	}
 
+	/** Stop for quitting: release held keys first, then let go of the hardware */
 	async stop(): Promise<void> {
+		this.stopped = true
 		if (this.timer) clearInterval(this.timer)
 		this.timer = null
-		this.engine.releaseAll()
+		await this.engine.shutdown()
+		if (this.current) this.deactivate(this.current)
 		await this.engine.flushDisplay().catch(() => undefined)
 		await this.manager.closeAll()
 	}
@@ -56,11 +79,7 @@ export class DeviceService {
 		}
 	}
 
-	private async onConnect(device: XencelabsQuickKeys): Promise<void> {
-		if (this.current) {
-			this.engine.log('A second Quick Keys connected; only the first one is used')
-			return
-		}
+	private async activate(device: XencelabsQuickKeys): Promise<void> {
 		this.current = device
 		device.on('down', (key) => this.engine.keyDown(key))
 		device.on('up', (key) => this.engine.keyUp(key))
@@ -69,5 +88,12 @@ export class DeviceService {
 		device.on('error', (e) => this.engine.log(`Device error: ${errorText(e)}`))
 		await device.startData()
 		this.engine.attachDevice(device)
+	}
+
+	private deactivate(device: XencelabsQuickKeys): void {
+		device.removeAllListeners()
+		// Removes the HID data listener startData() added; the object may be reused on wake
+		device.stopData().catch(() => undefined)
+		if (this.current === device) this.current = null
 	}
 }

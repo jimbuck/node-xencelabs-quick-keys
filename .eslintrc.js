@@ -1,6 +1,8 @@
 module.exports = {
 	extends: './node_modules/@sofie-automation/code-standard-preset/eslint/main',
 	root: true,
+	// The desktop app has its own toolchain (tsc + vitest) and is not part of the library workspaces
+	ignorePatterns: ['apps/**'],
 	overrides: [
 		{
 			files: ['*.ts'],
