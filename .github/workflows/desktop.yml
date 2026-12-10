@@ -1,0 +1,75 @@
+name: Desktop app
+
+on:
+  push:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - run: npm ci
+
+      - run: npm run typecheck
+
+      - name: Test (with a virtual X server for the X11 backend)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' npm test
+        env:
+          QK_NATIVE_TESTS: '1'
+
+      - name: Test
+        if: runner.os != 'Linux'
+        run: npm test
+        env:
+          QK_NATIVE_TESTS: '1'
+
+      - name: Package
+        run: npm run dist
+        env:
+          # No code-signing certificate: build unsigned
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # The udev rule below always exists, so the upload alone would not notice a missing build
+      - name: Check that the app was packaged
+        shell: bash
+        run: |
+          shopt -s nullglob
+          if [ "$RUNNER_OS" = "Windows" ]; then built=(release/*.exe); else built=(release/*.AppImage); fi
+          if [ ${#built[@]} -eq 0 ]; then
+            echo "No installer for $RUNNER_OS found in apps/desktop/release" >&2
+            exit 1
+          fi
+          printf '%s\n' "${built[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuickKeys-Desktop-${{ runner.os }}
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.AppImage
+            apps/desktop/resources/50-xencelabs.rules
+          if-no-files-found: error

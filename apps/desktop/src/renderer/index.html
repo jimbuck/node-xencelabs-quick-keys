@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+		/>
+		<title>QuickKeys Desktop</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<!-- Icon sprite: referenced with <use href="#i-..."> -->
+		<svg class="sprite" aria-hidden="true">
+			<symbol id="i-pin" viewBox="0 0 16 16">
+				<path d="M9.6 1.8 14.2 6.4 12.9 7.1 10.6 9.4 10.2 12.4 3.6 5.8 6.6 5.4 8.9 3.1Z" />
+				<path d="M6.3 9.7 2.5 13.5" />
+			</symbol>
+			<symbol id="i-copy" viewBox="0 0 16 16">
+				<rect x="5.5" y="5.5" width="8" height="8" rx="1.8" />
+				<path d="M10.5 3.3A1.8 1.8 0 0 0 8.7 2.5H4.3A1.8 1.8 0 0 0 2.5 4.3v4.4a1.8 1.8 0 0 0 .8 1.5" />
+			</symbol>
+			<symbol id="i-edit" viewBox="0 0 16 16">
+				<path d="M10.9 2.6 13.4 5.1 5.6 12.9 2.5 13.5 3.1 10.4Z" />
+				<path d="M9.4 4.1 11.9 6.6" />
+			</symbol>
+			<symbol id="i-folder" viewBox="0 0 16 16">
+				<path d="M2.5 4.6a1.4 1.4 0 0 1 1.4-1.4h2.5l1.5 1.6h4.2a1.4 1.4 0 0 1 1.4 1.4v5.2a1.4 1.4 0 0 1-1.4 1.4H3.9a1.4 1.4 0 0 1-1.4-1.4Z" />
+			</symbol>
+			<symbol id="i-reload" viewBox="0 0 16 16">
+				<path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.8" />
+				<path d="M13.4 2.4v2.9h-2.9" />
+			</symbol>
+			<symbol id="i-check" viewBox="0 0 16 16">
+				<circle cx="8" cy="8" r="5.8" />
+				<path d="M5.5 8.2 7.2 9.9 10.6 6.3" />
+			</symbol>
+			<symbol id="i-alert" viewBox="0 0 16 16">
+				<path d="M8 2.4 14 13H2Z" />
+				<path d="M8 6.6v3.1M8 11.3v.1" />
+			</symbol>
+		</svg>
+
+		<header class="topbar">
+			<div class="brand">
+				<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+					<rect class="bm-body" x="1.5" y="5" width="21" height="14" rx="4" />
+					<rect class="bm-key" x="4.2" y="7.6" width="2.6" height="2.2" rx="0.6" />
+					<rect class="bm-key" x="7.9" y="7.6" width="2.6" height="2.2" rx="0.6" />
+					<rect class="bm-key" x="4.2" y="14.2" width="2.6" height="2.2" rx="0.6" />
+					<rect class="bm-key" x="7.9" y="14.2" width="2.6" height="2.2" rx="0.6" />
+					<rect class="bm-screen" x="4.2" y="10.9" width="6.3" height="2.2" rx="0.5" />
+					<circle class="bm-dial" cx="16.6" cy="12" r="3.4" />
+				</svg>
+				<span class="brand-name">QuickKeys</span>
+				<span class="brand-sub">Desktop</span>
+			</div>
+			<div class="status">
+				<span id="battery" class="battery" hidden>
+					<span class="battery-shell"><span id="battery-fill" class="battery-fill"></span></span>
+					<span id="battery-text"></span>
+				</span>
+				<span id="device-chip" class="chip">
+					<span class="dot"></span>
+					<span id="device-text">Searching for device</span>
+				</span>
+			</div>
+		</header>
+
+		<main>
+			<section id="stage" class="stage">
+				<div class="stage-head">
+					<div class="profile">
+						<span class="swatch"></span>
+						<div class="profile-text">
+							<div id="profile-eyebrow" class="eyebrow">Active profile</div>
+							<h1 id="profile-name"></h1>
+						</div>
+					</div>
+					<button id="pin-btn" type="button" class="btn" aria-pressed="false">
+						<svg class="icon"><use href="#i-pin" /></svg>
+						<span id="pin-text">Pin profile</span>
+					</button>
+				</div>
+
+				<div class="device-wrap">
+					<div class="device-col">
+						<div class="row-tag top">
+							<b>Global</b><span>Always available</span>
+							<em id="offline-note" class="offline-note" hidden>Preview. Connect your Quick Keys to use it.</em>
+						</div>
+						<div id="device" class="device" role="group" aria-label="Quick Keys preview">
+							<div class="side-key" data-index="8"><i>8</i></div>
+							<div class="keypad">
+								<div id="caps-global" class="caps"></div>
+								<div class="oled">
+									<div id="row-global" class="oled-row"></div>
+									<div id="row-app" class="oled-row"></div>
+								</div>
+								<div id="caps-app" class="caps"></div>
+							</div>
+							<div id="dial" class="dial">
+								<div class="dial-ring"></div>
+								<div id="dial-knob" class="dial-knob"></div>
+								<div class="dial-button" data-index="9"><i>9</i></div>
+							</div>
+						</div>
+						<div class="row-tag bottom"><b>App</b><span id="app-tag-text">Follows the focused app</span></div>
+					</div>
+				</div>
+
+				<div class="stage-foot">
+					<div class="switcher">
+						<span class="eyebrow">Page</span>
+						<div id="pages" class="segments" role="group" aria-label="Page"></div>
+					</div>
+					<div class="switcher right">
+						<span class="eyebrow">Dial</span>
+						<div id="wheel-modes" class="segments" role="group" aria-label="Dial mode"></div>
+					</div>
+				</div>
+
+				<div class="hint">
+					<p>
+						Press a key on the device and it lights up here with its number. Rows swapped? Change
+						<code>device.globalRow</code> and <code>device.appRow</code> in the config.
+					</p>
+					<span id="last-key" class="last-key" hidden></span>
+				</div>
+			</section>
+
+			<section class="grid">
+				<article class="card">
+					<header class="card-head">
+						<h2>Focused window</h2>
+						<span id="match-badge" class="badge"></span>
+					</header>
+					<div class="app-row">
+						<div id="app-avatar" class="avatar"></div>
+						<div class="app-text">
+							<div id="ctx-process" class="app-name"></div>
+							<div id="ctx-title" class="app-title"></div>
+						</div>
+					</div>
+					<div id="ctx-path" class="path"></div>
+					<div class="card-actions">
+						<button id="copy-rule" type="button" class="btn">
+							<svg class="icon"><use href="#i-copy" /></svg>
+							Copy match rule
+						</button>
+					</div>
+				</article>
+
+				<article class="card">
+					<header class="card-head">
+						<h2>Configuration</h2>
+						<button id="reset-config" type="button" class="btn quiet danger small">Reset to default</button>
+					</header>
+					<div id="config-status" class="status-line">
+						<svg class="icon ok-icon"><use href="#i-check" /></svg>
+						<svg class="icon err-icon"><use href="#i-alert" /></svg>
+						<span id="config-status-text"></span>
+					</div>
+					<ul id="config-errors" class="errors" hidden></ul>
+					<div id="config-path" class="path"></div>
+					<div class="card-actions">
+						<button id="edit-config" type="button" class="btn primary">
+							<svg class="icon"><use href="#i-edit" /></svg>
+							Edit config
+						</button>
+						<button id="open-folder" type="button" class="btn">
+							<svg class="icon"><use href="#i-folder" /></svg>
+							Open folder
+						</button>
+						<button id="reload-config" type="button" class="btn">
+							<svg class="icon"><use href="#i-reload" /></svg>
+							Reload
+						</button>
+					</div>
+				</article>
+
+				<article class="card">
+					<header class="card-head">
+						<h2>System</h2>
+					</header>
+					<dl class="facts">
+						<dt>Key output</dt>
+						<dd id="platform-input"></dd>
+						<dt>App detection</dt>
+						<dd id="platform-window"></dd>
+					</dl>
+					<ul id="platform-warnings" class="warnings"></ul>
+				</article>
+
+				<article class="card">
+					<header class="card-head">
+						<h2>Activity</h2>
+					</header>
+					<div id="log" class="log" tabindex="0"></div>
+				</article>
+			</section>
+		</main>
+
+		<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+		<dialog id="reset-dialog" class="dialog" aria-labelledby="reset-title">
+			<h3 id="reset-title">Reset the config to default?</h3>
+			<p>Your current file is kept as a <code>.bak</code> copy next to it, so you can get it back.</p>
+			<div class="dialog-actions">
+				<button id="reset-cancel" type="button" class="btn">Cancel</button>
+				<button id="reset-confirm" type="button" class="btn danger-solid">Reset config</button>
+			</div>
+		</dialog>
+
+		<script type="module" src="app.js"></script>
+	</body>
+</html>
