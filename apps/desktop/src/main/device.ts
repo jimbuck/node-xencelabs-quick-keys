@@ -24,6 +24,8 @@ export class DeviceService {
 	private timer: NodeJS.Timeout | null = null
 	private scanning = false
 	private stopped = false
+	/** Bumped whenever the active device changes, so a slow activation can tell it was superseded */
+	private session = 0
 
 	constructor(private readonly engine: Engine) {
 		this.manager.on('connect', (device) => {
@@ -80,6 +82,7 @@ export class DeviceService {
 	}
 
 	private async activate(device: XencelabsQuickKeys): Promise<void> {
+		const session = ++this.session
 		this.current = device
 		device.on('down', (key) => this.engine.keyDown(key))
 		device.on('up', (key) => this.engine.keyUp(key))
@@ -87,10 +90,13 @@ export class DeviceService {
 		device.on('battery', (percent) => this.engine.setBattery(percent))
 		device.on('error', (e) => this.engine.log(`Device error: ${errorText(e)}`))
 		await device.startData()
+		// It may have disconnected (and even reconnected) while its data stream was starting
+		if (session !== this.session || this.current !== device) return
 		this.engine.attachDevice(device)
 	}
 
 	private deactivate(device: XencelabsQuickKeys): void {
+		this.session++
 		device.removeAllListeners()
 		// Removes the HID data listener startData() added; the object may be reused on wake
 		device.stopData().catch(() => undefined)

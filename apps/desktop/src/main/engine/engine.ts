@@ -250,7 +250,7 @@ export class Engine extends EventEmitter {
 			} else if (button.tap) {
 				// No hold action: fire immediately for snappier response
 				record.fired = true
-				const tap = this.buttonTap(button.tap)
+				const tap = this.buttonTap(button.tap, origin)
 				this.enqueue(() => this.runAction(tap, origin))
 			}
 			this.pressed.set(index, record)
@@ -270,8 +270,8 @@ export class Engine extends EventEmitter {
 		} else if (record?.kind === 'button') {
 			if (record.timer) clearTimeout(record.timer)
 			if (!record.fired && record.tap) {
-				const tap = this.buttonTap(record.tap)
 				const origin = record.origin
+				const tap = this.buttonTap(record.tap, origin)
 				this.enqueue(() => this.runAction(tap, origin))
 			}
 		}
@@ -403,9 +403,11 @@ export class Engine extends EventEmitter {
 	 * A button tap that pages through an app with only one page switches the
 	 * wheel mode instead, so the dial button is never dead.
 	 */
-	private buttonTap(action: Action): Action {
-		if (action.type === 'page' && typeof action.to === 'string' && this.active.profile.pages.length === 1) {
-			if (this.wheelModes().length > 1) return { type: 'wheelMode', to: action.to }
+	private buttonTap(action: Action, originId: string): Action {
+		// Judge by the profile the press started in, which is also the one the action applies to
+		const p = this.originProfile(originId)
+		if (p && action.type === 'page' && typeof action.to === 'string' && p.profile.pages.length === 1) {
+			if (this.wheelModesOf(p).length > 1) return { type: 'wheelMode', to: action.to }
 		}
 		return action
 	}

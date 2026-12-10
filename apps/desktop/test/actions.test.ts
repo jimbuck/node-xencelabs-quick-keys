@@ -14,7 +14,9 @@ class FakeInput implements InputBackend {
 		if (this.failDown.has(key.name)) throw new Error(`cannot press ${key.name}`)
 		this.calls.push(`down ${key.name}`)
 	}
+	failUp = new Set<string>()
 	keyUp(key: KeyDef) {
+		if (this.failUp.has(key.name)) throw new Error(`cannot release ${key.name}`)
 		this.calls.push(`up ${key.name}`)
 	}
 	typeText() {}
@@ -121,5 +123,53 @@ describe('ActionRunner', () => {
 		finish()
 		await Promise.all([release, all])
 		expect(input.calls).toEqual(['down Shift', 'up Shift'])
+	})
+	it('releaseAll retries a key whose release failed', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		const ctrl = { type: 'hold', keys: 'Ctrl' } as const
+		await runner.press(ctrl)
+		input.failUp.add('Ctrl') // e.g. Windows blocks input while an elevated window has focus
+		await expect(runner.release(ctrl)).rejects.toThrow('cannot release Ctrl')
+		await expect(runner.releaseAll()).rejects.toThrow('Ctrl')
+		expect(input.calls).toEqual(['down Ctrl'])
+
+		input.failUp.clear()
+		await runner.releaseAll()
+		expect(input.calls).toEqual(['down Ctrl', 'up Ctrl'])
+		// Released once, not again
+		await runner.releaseAll()
+		expect(input.calls).toEqual(['down Ctrl', 'up Ctrl'])
+	})
+
+	it('releases a stuck key before the next action', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		const ctrl = { type: 'hold', keys: 'Ctrl' } as const
+		await runner.press(ctrl)
+		input.failUp.add('Ctrl')
+		await expect(runner.release(ctrl)).rejects.toThrow('cannot release Ctrl')
+
+		// Still blocked: the action runs anyway
+		await runner.run({ type: 'keys', combo: 'A' })
+		expect(input.calls).toEqual(['down Ctrl', 'tap A'])
+
+		input.failUp.clear()
+		await runner.run({ type: 'keys', combo: 'B' })
+		expect(input.calls).toEqual(['down Ctrl', 'tap A', 'up Ctrl', 'tap B'])
+	})
+
+	it('a stuck key that is held again is released by that hold', async () => {
+		const input = new FakeInput()
+		const runner = new ActionRunner(input, shell)
+		const ctrl = { type: 'hold', keys: 'Ctrl' } as const
+		await runner.press(ctrl)
+		input.failUp.add('Ctrl')
+		await expect(runner.release(ctrl)).rejects.toThrow('cannot release Ctrl')
+		await runner.press(ctrl)
+		input.failUp.clear()
+		await runner.release(ctrl)
+		await runner.releaseAll()
+		expect(input.calls.filter((c) => c === 'up Ctrl')).toHaveLength(1)
 	})
 })

@@ -1,4 +1,4 @@
-import { existsSync, FSWatcher, mkdirSync, readFileSync, watch, writeFileSync } from 'fs'
+import { existsSync, FSWatcher, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'fs'
 import { basename, dirname } from 'path'
 import { parseConfig, ParseResult } from './load'
 
@@ -13,7 +13,7 @@ export class ConfigStore {
 	private closed = false
 	readonly createdFresh: boolean
 
-	constructor(readonly path: string, private readonly defaultPath: string) {
+	constructor(readonly path: string, private readonly defaultPath: string, private readonly retryMs = 2000) {
 		this.createdFresh = !existsSync(path)
 		if (this.createdFresh) this.reset()
 	}
@@ -38,15 +38,28 @@ export class ConfigStore {
 	/**
 	 * Watch the folder rather than the file: many editors save by writing a temp
 	 * file and renaming it over the original, which breaks a file watch. If the
-	 * watch fails (e.g. the folder is deleted), report it and keep retrying until
-	 * the folder is back; manual Reload keeps working meanwhile.
+	 * watch fails or the folder is deleted or replaced, report it and keep retrying
+	 * until the folder is back; manual Reload keeps working meanwhile.
 	 */
 	watch(onChange: () => void, onStatus: (message: string) => void = () => undefined): void {
 		const name = basename(this.path)
 		const dir = dirname(this.path)
+		// Which folder is on disk right now. A watch stays tied to the folder it was
+		// opened on, so a deleted and recreated folder needs a new watch.
+		const folderId = (): string | null => {
+			try {
+				const s = statSync(dir, { bigint: true })
+				return `${s.dev}:${s.ino}`
+			} catch {
+				return null
+			}
+		}
 		const start = (): boolean => {
 			try {
+				const watching = folderId()
 				this.watcher = watch(dir, (_event, file) => {
+					// Linux reports a deleted folder as ordinary events, not as an error
+					if (folderId() !== watching) return void fail(new Error('the folder was removed or replaced'))
 					if (file && file.toString() !== name) return
 					if (this.debounce) clearTimeout(this.debounce)
 					this.debounce = setTimeout(onChange, 250)
@@ -68,7 +81,7 @@ export class ConfigStore {
 					this.retry = null
 					onStatus('Watching the config folder again')
 					onChange()
-				}, 2000)
+				}, this.retryMs)
 			}
 			return false
 		}

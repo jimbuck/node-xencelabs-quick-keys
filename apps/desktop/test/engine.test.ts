@@ -253,6 +253,21 @@ describe('Engine', () => {
 		expect(dev.labels[4]).toBe('Back')
 	})
 
+	it('a dial tap applies to the app it started in, even if focus moves before release', async () => {
+		await focus(ctx('chrome'))
+		engine.keyDown(8)
+		engine.setContext(ctx('resolve')) // one-page profile, where a tap would switch the wheel mode
+		await vi.advanceTimersByTimeAsync(200) // past the focus debounce, short of a long press
+		expect(engine.activeProfileId).toBe('editor')
+		engine.keyUp(8)
+		await settle()
+		expect(engine.getState().profile.wheelMode).toBe('Scrub')
+
+		await focus(ctx('chrome'))
+		expect(engine.getState().profile.page).toBe(1)
+		expect(engine.getState().profile.wheelMode).toBe('Scroll')
+	})
+
 	it('dial hold switches the wheel mode', async () => {
 		await focus(ctx('chrome'))
 		engine.keyDown(8)

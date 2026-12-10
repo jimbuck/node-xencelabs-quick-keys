@@ -89,7 +89,7 @@
 							<b>Global</b><span>Always available</span>
 							<em id="offline-note" class="offline-note" hidden>Preview. Connect your Quick Keys to use it.</em>
 						</div>
-						<div id="device" class="device" role="img" aria-label="Quick Keys preview">
+						<div id="device" class="device" role="group" aria-label="Quick Keys preview">
 							<div class="side-key" data-index="8"><i>8</i></div>
 							<div class="keypad">
 								<div id="caps-global" class="caps"></div>
@@ -203,8 +203,8 @@
 
 		<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-		<dialog id="reset-dialog" class="dialog">
-			<h3>Reset the config to default?</h3>
+		<dialog id="reset-dialog" class="dialog" aria-labelledby="reset-title">
+			<h3 id="reset-title">Reset the config to default?</h3>
 			<p>Your current file is kept as a <code>.bak</code> copy next to it, so you can get it back.</p>
 			<div class="dialog-actions">
 				<button id="reset-cancel" type="button" class="btn">Cancel</button>

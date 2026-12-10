@@ -28,10 +28,28 @@ export class ActionRunner implements ActionSink {
 	private readonly heldKeys = new Map<string, KeyDef>()
 	/** Successful presses per hold action, so a release only undoes what its press did */
 	private readonly holds = new Map<HoldAction, KeyDef[][]>()
+	/**
+	 * Keys nothing holds anymore but whose release failed, so the OS may still see them
+	 * down (Windows blocks input while an elevated window has focus, for example).
+	 * They are released again before the next action and on shutdown.
+	 */
+	private readonly stuck = new Map<string, KeyDef>()
 
 	constructor(private readonly input: InputBackend, private readonly shell: ShellLike) {}
 
+	private async releaseStuck(): Promise<void> {
+		for (const [name, key] of [...this.stuck]) {
+			try {
+				await this.input.keyUp(key)
+				this.stuck.delete(name)
+			} catch {
+				// Still blocked; keep it for the next attempt
+			}
+		}
+	}
+
 	async run(action: ExternalAction): Promise<void> {
+		if (this.stuck.size) await this.releaseStuck()
 		switch (action.type) {
 			case 'keys': {
 				const combos = Array.isArray(action.combo) ? action.combo : [action.combo]
@@ -88,15 +106,21 @@ export class ActionRunner implements ActionSink {
 			this.held.set(name, 1) // release regardless of how many holds share it
 		}
 		this.holds.clear()
-		await this.releaseKeys(keys)
+		await this.releaseKeys(keys).catch(() => undefined) // failures land in `stuck`
+		if (this.stuck.size) await this.releaseStuck()
+		if (this.stuck.size) throw new Error(`Could not release ${[...this.stuck.keys()].join(', ')}`)
 	}
 
 	private async pressNow(action: HoldAction): Promise<void> {
+		if (this.stuck.size) await this.releaseStuck()
 		const pressed: KeyDef[] = []
 		try {
 			for (const key of mustParseCombo(action.keys)) {
 				const count = this.held.get(key.name) ?? 0
-				if (count === 0) await this.input.keyDown(key)
+				if (count === 0) {
+					await this.input.keyDown(key)
+					this.stuck.delete(key.name) // held again: this hold's release takes care of it
+				}
 				this.held.set(key.name, count + 1)
 				this.heldKeys.set(key.name, key)
 				pressed.push(key)
@@ -121,6 +145,7 @@ export class ActionRunner implements ActionSink {
 		const stack = this.holds.get(action)
 		const keys = stack?.pop()
 		if (stack && !stack.length) this.holds.delete(action)
+		if (this.stuck.size) await this.releaseStuck()
 		if (keys) await this.releaseKeys(keys)
 	}
 
@@ -138,7 +163,9 @@ export class ActionRunner implements ActionSink {
 			this.heldKeys.delete(key.name)
 			try {
 				await this.input.keyUp(key)
+				this.stuck.delete(key.name)
 			} catch (e) {
+				this.stuck.set(key.name, key)
 				firstError ??= e
 			}
 		}
@@ -146,11 +173,13 @@ export class ActionRunner implements ActionSink {
 	}
 
 	async tapCombo(combo: string, times: number): Promise<void> {
+		if (this.stuck.size) await this.releaseStuck()
 		const keys = mustParseCombo(combo)
 		for (let i = 0; i < times; i++) await this.tap(keys)
 	}
 
 	async scroll(dx: number, dy: number): Promise<void> {
+		if (this.stuck.size) await this.releaseStuck()
 		await this.input.scroll(dx, dy)
 	}
 
