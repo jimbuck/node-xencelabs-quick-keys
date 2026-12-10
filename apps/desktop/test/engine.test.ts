@@ -446,6 +446,71 @@ apps:
 		expect(input.calls.indexOf('up Shift')).toBeGreaterThan(input.calls.indexOf('down Shift'))
 	})
 
+	it('reports live key, dial, and profile detail for the status window', async () => {
+		await focus(ctx('chrome'))
+		let s = engine.getState()
+		expect(s.profile.pages).toEqual(['Nav', 'Tabs'])
+		expect(s.profile.wheelModes).toEqual(['Scroll', 'Tabs'])
+		expect(s.profile.isFallback).toBe(false)
+		expect(s.device.held).toEqual([])
+
+		const seq = s.device.keySeq
+		engine.keyDown(1)
+		engine.keyDown(4)
+		s = engine.getState()
+		expect(s.device.keySeq).toBe(seq + 2)
+		expect([...s.device.held].sort()).toEqual([1, 4])
+		engine.keyUp(4)
+		expect(engine.getState().device.held).toEqual([1])
+		engine.keyUp(1)
+
+		engine.wheel(1)
+		engine.wheel(1)
+		engine.wheel(-1)
+		expect(engine.getState().device.wheelTicks).toBe(1)
+
+		await focus(ctx('notepad'))
+		s = engine.getState()
+		expect(s.profile.isFallback).toBe(true)
+		expect(s.profile.pages).toEqual([null])
+	})
+
+	it('clears held keys when the device disconnects', () => {
+		engine.keyDown(1)
+		expect(engine.getState().device.held).toEqual([1])
+		engine.detachDevice()
+		expect(engine.getState().device.held).toEqual([])
+	})
+
+	it('selects a page or wheel mode by index from the status window', async () => {
+		await focus(ctx('chrome'))
+		engine.selectPage(1)
+		await settle()
+		expect(engine.getState().profile.page).toBe(1)
+		expect(dev.labels[4]).toBe('Close')
+		expect(dev.overlays).toEqual(['Browser 2/2 Tabs'])
+
+		engine.selectWheelMode(1)
+		await settle()
+		expect(engine.getState().profile.wheelMode).toBe('Tabs')
+
+		// Out of range or malformed input changes nothing
+		engine.selectPage(7)
+		engine.selectPage(-1)
+		engine.selectPage(0.5)
+		engine.selectWheelMode(9)
+		engine.selectWheelMode(Number.NaN)
+		await settle()
+		expect(engine.getState().profile.page).toBe(1)
+		expect(engine.getState().profile.wheelMode).toBe('Tabs')
+
+		// The choice is remembered per app, like a change made on the device
+		await focus(ctx('resolve'))
+		await focus(ctx('chrome'))
+		expect(engine.getState().profile.page).toBe(1)
+		expect(dev.labels[4]).toBe('Close')
+	})
+
 	it('logs failed actions instead of throwing', async () => {
 		sink.run = async () => {
 			throw new Error('boom')

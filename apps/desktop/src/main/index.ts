@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, shell, Tray } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray } from 'electron'
 import { renameSync } from 'fs'
 import { join } from 'path'
 import { ActionRunner } from './actions'
@@ -106,11 +106,13 @@ function showStatusWindow(): void {
 		return
 	}
 	statusWindow = new BrowserWindow({
-		width: 980,
-		height: 720,
-		minWidth: 720,
-		minHeight: 520,
+		width: 1040,
+		height: 780,
+		minWidth: 760,
+		minHeight: 560,
 		title: 'QuickKeys Desktop',
+		// Match the page background so the window never flashes white while loading
+		backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d0e11' : '#f2f3f5',
 		icon: resource('icon.png'),
 		autoHideMenuBar: true,
 		show: false,
@@ -158,6 +160,12 @@ function setupIpc(): void {
 		reloadConfig()
 	})
 	ipcMain.handle('pin:toggle', () => engine.togglePin())
+	ipcMain.handle('page:select', (_e, index: unknown) => {
+		if (typeof index === 'number') engine.selectPage(index)
+	})
+	ipcMain.handle('wheel:select', (_e, index: unknown) => {
+		if (typeof index === 'number') engine.selectWheelMode(index)
+	})
 
 	// Push state to the status window, at most every 50ms
 	let pending: NodeJS.Timeout | null = null

@@ -51,6 +51,12 @@ export class Engine extends EventEmitter {
 	private battery: number | null = null
 	private lastKey: number | null = null
 	private lastEvent: string | null = null
+	/** Counts key presses, so the status window can flash taps shorter than its refresh */
+	private keySeq = 0
+	/** Net dial ticks since start (+ = clockwise), so the status window can turn its dial */
+	private wheelTicks = 0
+	/** Raw indexes of keys that are physically down right now */
+	private readonly down = new Set<number>()
 
 	private context: WindowContext | null = null
 	private contextTimer: NodeJS.Timeout | null = null
@@ -128,6 +134,7 @@ export class Engine extends EventEmitter {
 		this.display = null
 		this.connected = false
 		this.battery = null
+		this.down.clear()
 		this.releaseAll()
 		this.log('Device disconnected')
 		this.emitState()
@@ -187,14 +194,28 @@ export class Engine extends EventEmitter {
 		this.refresh()
 	}
 
+	/** Switch the active profile's page from the status window (0-based) */
+	selectPage(index: number): void {
+		if (this.stopping || !Number.isInteger(index)) return
+		this.setPage(index + 1, this.active.id)
+	}
+
+	/** Switch the active profile's wheel mode from the status window (0-based) */
+	selectWheelMode(index: number): void {
+		if (this.stopping || !Number.isInteger(index)) return
+		this.setWheelMode(index + 1, this.active.id)
+	}
+
 	/* ------------------------------------------------------------- input */
 
 	keyDown(index: number): void {
 		if (this.stopping) return
-		this.lastKey = index
-		this.lastEvent = `key ${index} down`
 		const existing = this.pressed.get(index)
 		if (existing) this.keyUp(index) // missed an up event; clean up first
+		this.lastKey = index
+		this.lastEvent = `key ${index} down`
+		this.keySeq++
+		this.down.add(index)
 
 		const binding = this.bindingFor(index)
 		if (binding !== undefined) {
@@ -240,6 +261,7 @@ export class Engine extends EventEmitter {
 	keyUp(index: number): void {
 		if (this.stopping) return
 		this.lastEvent = `key ${index} up`
+		this.down.delete(index)
 		const record = this.pressed.get(index)
 		this.pressed.delete(index)
 		if (record?.kind === 'hold') {
@@ -260,6 +282,7 @@ export class Engine extends EventEmitter {
 	wheel(direction: 1 | -1): void {
 		if (this.stopping) return
 		this.lastEvent = `wheel ${direction > 0 ? 'right' : 'left'}`
+		this.wheelTicks += direction
 		this.wheelPending += direction
 		const now = this.now()
 		this.tickTimes.push(now)
@@ -492,7 +515,15 @@ export class Engine extends EventEmitter {
 		const page = this.currentPage()
 		const modes = this.wheelModes()
 		return {
-			device: { connected: this.connected, battery: this.battery, lastKey: this.lastKey, lastEvent: this.lastEvent },
+			device: {
+				connected: this.connected,
+				battery: this.battery,
+				lastKey: this.lastKey,
+				lastEvent: this.lastEvent,
+				keySeq: this.keySeq,
+				held: [...this.down],
+				wheelTicks: this.wheelTicks,
+			},
 			context: this.context,
 			profile: {
 				id: this.active.id,
@@ -501,9 +532,12 @@ export class Engine extends EventEmitter {
 				page: this.currentPageIndex(),
 				pageCount: this.active.profile.pages.length,
 				pageName: page.name ?? null,
+				pages: this.active.profile.pages.map((p) => p.name ?? null),
 				wheelMode: this.currentWheelMode().name,
 				wheelModeIndex: this.currentWheelIndex(),
 				wheelModeCount: modes.length,
+				wheelModes: modes.map((m) => m.name),
+				isFallback: this.isFallback,
 				pinned: this.pinned,
 			},
 			labels: this.displayModel().labels,

@@ -24,7 +24,7 @@ Download a build from the **Desktop app** workflow's artifacts in GitHub Actions
   # then unplug and replug the device or dongle
   ```
 
-The app lives in the system tray. Its menu has **Start at login**, **Pin current profile**, the status window, and shortcuts to the config.
+The app lives in the system tray. Its menu has **Start at login**, **Pin current profile**, the status window, and shortcuts to the config. The status window mirrors the device: what each key shows right now, the active profile, and the current page and dial mode, both of which you can also switch by clicking.
 
 ## Configure
 
@@ -71,7 +71,7 @@ To add an app, focus it, open the status window from the tray, and click **Copy 
 
 Which raw key index is which physical key hasn't been confirmed on hardware yet. The default assumes indexes 0 to 3 are the top row, 4 to 7 the bottom row, and 8 and 9 the two unlabeled buttons (one is the dial's center). Both unlabeled buttons do the same thing by default, so it doesn't matter which is which.
 
-Open the status window and press each key: the preview highlights it and shows **Last key pressed: #N**. If the rows come out swapped or reversed, fix them in the config:
+Open the status window and press each key: it lights up on the drawing of the device, next to its index, and the window shows **Last key pressed: N**. The drawing places 8 on the side key and 9 on the dial's center, which is also unconfirmed. If the rows come out swapped or reversed, fix them in the config:
 
 ```yaml
 device:
