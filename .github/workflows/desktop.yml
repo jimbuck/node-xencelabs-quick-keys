@@ -58,9 +58,9 @@ jobs:
         shell: bash
         run: |
           shopt -s nullglob
-          built=(release/*.exe release/*.AppImage)
+          if [ "$RUNNER_OS" = "Windows" ]; then built=(release/*.exe); else built=(release/*.AppImage); fi
           if [ ${#built[@]} -eq 0 ]; then
-            echo "No .exe or .AppImage found in apps/desktop/release" >&2
+            echo "No installer for $RUNNER_OS found in apps/desktop/release" >&2
             exit 1
           fi
           printf '%s\n' "${built[@]}"
